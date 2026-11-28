@@ -1,0 +1,17 @@
+[project]
+name = "hypermic"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "imageio-ffmpeg>=0.6.0",
+    "numpy>=2.5.4",
+    "pillow>=13.0.0",
+    "pycaw>=20260927; sys_platform == 'win32'",
+    "pystray>=0.19.5",
+    "python-dotenv>=1.2.4",
+    "pywin32>=312; sys_platform == 'win32'",
+    "pyobjc-framework-cocoa>=11; sys_platform == 'darwin'",
+    "requests>=2.34.2",
+    "soundcard>=0.4.6; sys_platform == 'win32'",
+    "uiautomation>=2.0.29; sys_platform == 'win32'",
+]

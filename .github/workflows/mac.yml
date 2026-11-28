@@ -1,0 +1,105 @@
+# Essai de la version Mac sur un Mac prêté par GitHub, à chaque push qui la touche.
+#
+# Ce qui se vérifie ici : l'application compile, liste les programmes audio,
+# affiche sa fenêtre ; le code Python se charge et lit Core Audio par elle.
+# Ce qui ne se vérifie pas : la capture réelle (pas de micro sur ces machines,
+# et les autorisations de macOS ne s'y accordent pas) ; l'étape est tentée à
+# titre d'information, sans faire échouer l'essai.
+name: Mac
+
+on:
+  push:
+    paths:
+      - "mac/**"
+      - "hypermic/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/mac.yml"
+  workflow_dispatch:
+
+jobs:
+  essai:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versions
+        run: |
+          sw_vers
+          xcrun swiftc --version
+
+      - name: Construire l'application
+        run: bash mac/installer.sh --construire
+
+      - name: Programmes audio (Core Audio)
+        run: |
+          mac/build/HyperMic.app/Contents/MacOS/HyperMic processus | tee processus.json
+          python3 -c "import json; d = json.load(open('processus.json')); print(type(d).__name__, len(d))"
+
+      - name: Fenêtre d'alerte (se ferme seule)
+        run: |
+          r=$(mac/build/HyperMic.app/Contents/MacOS/HyperMic alerte '{"titre":"Essai","lignes":[["Fenêtre d essai","texte"]],"boutons":["Non","Oui"],"duree":2}')
+          echo "réponse : $r"
+          test "$r" = "expire"
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Dépendances Python
+        run: uv sync
+
+      - name: Code Python
+        env:
+          HYPERMIC_HELPER: ${{ github.workspace }}/mac/build/HyperMic.app/Contents/MacOS/HyperMic
+        run: |
+          uv run python - <<'EOF'
+          from hypermic import MAC, micro, sessions_audio, vigie, avertissement, systeme, config
+          from hypermic.enregistreur import Enregistrement
+          from hypermic import app, transcription, agenda
+          assert MAC and micro.__name__ == "hypermic.mac.micro", micro.__name__
+          print("au micro :", micro.applications_au_micro(config.exclusions()))
+          print("jouent :", sessions_audio.programmes_qui_jouent())
+          print("visios :", vigie.visios_ouvertes())
+          print("nom lisible :", micro.nom_lisible("us.zoom.xos#/Applications/zoom.us.app/Contents/MacOS/zoom.us"))
+          print("verrou :", systeme.instance_unique() is not None)
+          print("tout se charge")
+          EOF
+
+      - name: Mélange et archivage audio (ffmpeg, sans ElevenLabs)
+        run: |
+          uv run python - <<'EOF'
+          import tempfile, wave
+          from pathlib import Path
+          import numpy as np
+          from hypermic import config, transcription
+          d = Path(tempfile.mkdtemp())
+          t = np.arange(config.TAUX * 2) / config.TAUX
+          for nom, f in (("micro", 440), ("systeme", 660)):
+              with wave.open(str(d / f"{nom}.wav"), "wb") as w:
+                  w.setnchannels(1); w.setsampwidth(2); w.setframerate(config.TAUX)
+                  w.writeframes((np.sin(2 * np.pi * f * t) * 8000).astype("<i2").tobytes())
+          mix = transcription._melanger(d)
+          config.AUDIO = d / "audio"; config.AUDIO.mkdir()
+          archive = transcription._archiver_audio(mix, "essai")
+          print("mélange :", mix.stat().st_size, "octets ; archive :", archive.name, archive.stat().st_size, "octets")
+          print("infos :", transcription._infos_fichier(archive))
+          EOF
+
+      - name: Capture de 4 s (information seulement)
+        continue-on-error: true
+        env:
+          HYPERMIC_HELPER: ${{ github.workspace }}/mac/build/HyperMic.app/Contents/MacOS/HyperMic
+        run: |
+          uv run python - <<'EOF'
+          import logging, sys, tempfile, time, wave
+          logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(levelname)s %(message)s")
+          from pathlib import Path
+          from hypermic.enregistreur import Enregistrement
+          d = Path(tempfile.mkdtemp())
+          e = Enregistrement(d)
+          time.sleep(4)
+          print("périphériques :", e.arreter())
+          for n in ("micro", "systeme"):
+              with wave.open(str(d / f"{n}.wav")) as w:
+                  print(n, round(w.getnframes() / 16000, 1), "s")
+          EOF
