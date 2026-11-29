@@ -1,6 +1,7 @@
 """Chemins et réglages de l'enregistreur de visios."""
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -139,6 +140,50 @@ VOCABULAIRE_DEFAUT = [
 def vocabulaire():
     termes = [NOM] + list(VOCABULAIRE_DEFAUT) + list(_reglages().get("vocabulaire", []))
     return list(dict.fromkeys(t for t in termes if t and t != "Moi"))
+
+
+# Sites où l'on parle au micro du navigateur sans être en appel : dictée d'un
+# message à une IA, note vocale. Le navigateur ne dit pas quel onglet tient le
+# micro : quand il est seul à le tenir et que l'onglet au premier plan est l'un
+# de ceux-là, rien n'est enregistré. Reconnus par l'adresse de l'onglet quand on
+# peut la lire, sinon par son titre. Ajouts propres à une machine : config.json,
+# {"sites_sans_appel": ["exemple.com"]}.
+SITES_SANS_APPEL = {
+    "chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT",
+    "claude.ai": "Claude",
+    "gemini.google.com": "Gemini", "aistudio.google.com": "Google AI Studio",
+    "copilot.microsoft.com": "Copilot",
+    "perplexity.ai": "Perplexity",
+    "chat.mistral.ai": "Le Chat",
+    "grok.com": "Grok",
+    "chat.deepseek.com": "DeepSeek",
+    "notebooklm.google.com": "NotebookLM",
+    "web.whatsapp.com": "WhatsApp Web",
+    "translate.google.": "Google Traduction",
+    "docs.google.com": "Google Docs",
+}
+# Titre d'onglet, quand l'adresse est illisible : « Ma question - Claude », « ChatGPT »,
+# « (2) WhatsApp ». Le nom doit être un segment entier du titre.
+TITRES_SANS_APPEL = re.compile(
+    r"(^|\s[-–—|]\s|\)\s)(ChatGPT|Claude|Gemini|Google Gemini|Copilot|Perplexity|Le Chat|Mistral AI|Grok|DeepSeek|WhatsApp)(\s[-–—|]\s|$)")
+
+
+def site_sans_appel(titre, adresse):
+    """Nom du site au premier plan si l'on y parle sans être en appel, sinon None."""
+    adresse = (adresse or "").lower()
+    adresse = re.sub(r"^[a-z]+://", "", adresse)
+    sites = dict(SITES_SANS_APPEL)
+    sites.update({s.lower(): s for s in _reglages().get("sites_sans_appel", [])})
+    for site, nom in sites.items():
+        if adresse.startswith(site) or adresse.startswith("www." + site):
+            return nom
+    if adresse:
+        return None  # adresse lue et inconnue : le titre ne compte pas
+    titre = re.sub(r"\s[-–—]\s(Google Chrome|Microsoft Edge|Brave|Mozilla Firefox|Safari|Arc)$", "", titre or "")
+    m = TITRES_SANS_APPEL.search(titre)
+    if m:
+        return m.group(2)
+    return "WhatsApp Web" if "whatsapp" in titre.lower() else None
 
 
 def exclusions():

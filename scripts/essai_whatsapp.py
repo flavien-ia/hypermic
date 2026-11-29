@@ -20,6 +20,7 @@ config.FIN_APRES = 2
 etat = {"micro": [], "premier_plan": ""}
 micro.applications_au_micro = lambda ex: list(etat["micro"])
 micro.fenetre_au_premier_plan = lambda: etat["premier_plan"]
+micro.adresse_au_premier_plan = lambda: etat.get("adresse", "")
 micro.nom_lisible = lambda a: "Google Meet"
 sessions_audio.programmes_qui_jouent = lambda: []
 vigie.visios_ouvertes = lambda: {}

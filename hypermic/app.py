@@ -284,13 +284,15 @@ class App:
 
     # ----- surveillance du micro -----
 
-    def _note_vocale_whatsapp(self, actives):
-        """Note vocale WhatsApp Web : rien n'est enregistré, jusqu'à ce que le micro se libère."""
-        if not micro.note_vocale_whatsapp(actives):
+    def _site_sans_appel(self, actives):
+        """Dictée à une IA ou note vocale dans le navigateur : rien n'est enregistré,
+        jusqu'à ce que le micro se libère."""
+        site = micro.site_sans_appel(actives)
+        if not site:
             return False
         self.ignorer = True  # levé quand plus aucune application ne tient le micro
         self.vu_actif = 0
-        log.info("Micro pris depuis WhatsApp Web (note vocale ou appel) : ignoré, rien n'est enregistré")
+        log.info("Micro pris depuis %s (dictée ou note vocale, pas un appel) : ignoré, rien n'est enregistré", site)
         return True
 
     def _surveiller(self):
@@ -354,8 +356,8 @@ class App:
                             self.prolonge = True
                             log.info("4 h atteintes, mais on parle encore : l'enregistrement continue (arrêt après 5 min de silence, 8 h au plus)")
                     self._rafraichir()
-                elif self.auto and actives and not self.ignorer and self._note_vocale_whatsapp(actives):
-                    pass  # ignoré, voir _note_vocale_whatsapp
+                elif self.auto and actives and not self.ignorer and self._site_sans_appel(actives):
+                    pass  # ignoré, voir _site_sans_appel
                 elif self.auto and actives and not self.ignorer:
                     # Deux lectures de suite, pour ne pas partir sur un accès éclair.
                     self.vu_actif += 1

@@ -11,6 +11,7 @@ micro, mais un processus d'aide (« com.google.Chrome.helper », et pour Safari
 import logging
 import os
 
+from .. import config
 from . import aide, applescript
 
 log = logging.getLogger("hypermic")
@@ -33,11 +34,16 @@ def _navigateur(cle):
     return any(n in cle.lower() for n in NAVIGATEURS)
 
 
-def note_vocale_whatsapp(actives):
-    """Vrai quand le micro n'est tenu que par un navigateur dont l'onglet actif est WhatsApp."""
+def adresse_au_premier_plan():
+    return applescript.adresse_premier_plan()
+
+
+def site_sans_appel(actives):
+    """Nom du site si le micro n'est tenu que par un navigateur dont l'onglet actif est
+    un site où l'on parle sans être en appel (dictée à une IA, note vocale WhatsApp Web)."""
     if not actives or not all(_navigateur(a) for a in actives):
-        return False
-    return "whatsapp" in fenetre_au_premier_plan().lower()
+        return None
+    return config.site_sans_appel(fenetre_au_premier_plan(), adresse_au_premier_plan())
 
 
 def nom_lisible(cle):

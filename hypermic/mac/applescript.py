@@ -89,3 +89,16 @@ def premier_plan():
         except Exception:
             return app
     return app
+
+
+def adresse_premier_plan():
+    """Adresse de l'onglet actif si un navigateur est devant, sinon ""."""
+    try:
+        app = executer('tell application "System Events" to return name of first process whose frontmost is true')
+        if app not in NAVIGATEURS:
+            return ""
+        nom, _ = NAVIGATEURS[app]
+        actif = "current tab" if nom == "Safari" else "active tab"
+        return executer(f'tell application "{nom}" to return URL of {actif} of front window')
+    except Exception:
+        return ""

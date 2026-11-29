@@ -10,6 +10,7 @@ import winreg
 
 import win32gui
 
+from .. import config
 from . import sessions_audio
 
 log = logging.getLogger("hypermic")
@@ -94,15 +95,34 @@ def fenetre_au_premier_plan():
         return ""
 
 
-def note_vocale_whatsapp(actives):
-    """Vrai quand le micro n'est tenu que par un navigateur dont l'onglet actif est WhatsApp.
+def adresse_au_premier_plan():
+    """Adresse de l'onglet actif du navigateur au premier plan (barre d'adresse lue par
+    l'accessibilité de Windows), ou "" si elle est illisible."""
+    try:
+        import uiautomation as auto
+        with auto.UIAutomationInitializerInThread():
+            fenetre = auto.ControlFromHandle(win32gui.GetForegroundWindow())
+            if not fenetre or not fenetre.ClassName.startswith(("Chrome_WidgetWin", "MozillaWindowClass")):
+                return ""
+            for ctl, _ in auto.WalkControl(fenetre, maxDepth=12):
+                if ctl.ControlTypeName == "EditControl":
+                    valeur = (ctl.GetValuePattern().Value or "").strip()
+                    if valeur and " " not in valeur and "." in valeur.split("/")[0]:
+                        return valeur
+    except Exception:
+        log.debug("Adresse de l'onglet illisible", exc_info=True)
+    return ""
 
-    C'est une note vocale (ou un appel) WhatsApp Web : Chrome ne dit pas quel onglet
-    tient le micro, mais l'utilisateur enregistre une note en restant sur l'onglet.
+
+def site_sans_appel(actives):
+    """Nom du site si le micro n'est tenu que par un navigateur dont l'onglet actif est
+    un site où l'on parle sans être en appel (dictée à une IA, note vocale WhatsApp Web).
+
+    Le navigateur ne dit pas quel onglet tient le micro, mais on dicte en restant sur l'onglet.
     """
     if not actives or not all(any(n in a.lower() for n in NAVIGATEURS) for a in actives):
-        return False
-    return "whatsapp" in fenetre_au_premier_plan().lower()
+        return None
+    return config.site_sans_appel(fenetre_au_premier_plan(), adresse_au_premier_plan())
 
 
 def nom_lisible(cle):
