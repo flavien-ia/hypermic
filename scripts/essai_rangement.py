@@ -51,6 +51,7 @@ def main():
     with tempfile.TemporaryDirectory() as d:
         sortie = Path(d)
         config.SORTIE = sortie
+        config.RACINE = sortie  # pas de config.json : le classement par Claude Code reste coupé
         for sous in ("audio", "brut"):
             (sortie / sous).mkdir()
         ancienne(sortie, "2026-10-26", "09:16", "Echange Orange")

@@ -16,6 +16,7 @@ on:
       - "miseajour.py"
       - "scripts/essai_maj.py"
       - "scripts/essai_rangement.py"
+      - "scripts/essai_claude.py"
       - "uv.lock"
       - ".github/workflows/mac.yml"
   workflow_dispatch:
@@ -78,6 +79,9 @@ jobs:
 
       - name: Rangement et sommaire
         run: uv run python scripts/essai_rangement.py
+
+      - name: Classement par Claude Code (faux Claude)
+        run: uv run python scripts/essai_claude.py
 
       - name: Mélange et archivage audio (ffmpeg, sans ElevenLabs)
         run: |

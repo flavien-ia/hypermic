@@ -119,6 +119,12 @@
   .encart .ic-wrap { color: var(--bleu-encre); margin-top: 2px; }
   .encart p { margin: 0; }
   .encart strong { color: var(--bleu-encre); }
+  .encart.claude { margin-top: 8px; text-align: left; color: var(--texte); }
+  .encart.claude p + p { margin-top: 8px; }
+  .boutons-encart { display: flex; gap: 16px; align-items: center; margin-top: 16px; }
+  .lien { color: var(--bleu-encre); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .bouton.lien { padding: 8px 0; }
+  .reglage-claude { margin-top: 24px; display: inline-flex; gap: 8px; align-items: center; color: var(--gris); font-size: 14px; }
   .encart code { font-family: var(--mono); font-size: 14px; background: var(--surface); padding: 2px 8px; border-radius: 8px; }
   .accueil { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 32px; color: var(--gris); text-align: center; }
   .accueil .ic-wrap { color: var(--texte); }
@@ -232,8 +238,29 @@ async function api(chemin, corps) {
   return d;
 }
 function accueil(texte, icone = "presentation") {
-  $("#vue").innerHTML = `<div class="accueil"><span class="ic-wrap">${ic(icone, 40, "#8B5CF6")}</span><p>${esc(texte)}</p></div>`;
+  $("#vue").innerHTML = `<div class="accueil"><span class="ic-wrap">${ic(icone, 40, "#8B5CF6")}</span><p>${esc(texte)}</p>${blocClaude()}</div>`;
 }
+// Le classement par Claude Code : demandé une fois, puis un interrupteur discret.
+function blocClaude() {
+  const c = etat.claude;
+  if (!c || !c.disponible) return "";
+  if (c.choix === null) return `<div class="encart claude"><span class="ic-wrap">${ic("etincelle", 20)}</span><div>
+    <p><strong>Classer tes visios avec Claude Code ?</strong></p>
+    <p>Quand HyperMic ne devine pas le projet d’une nouvelle visio d’après tes choix passés, il peut demander à Claude Code de le proposer parmi tes projets, d’après le début de la conversation. La proposition reste à confirmer, comme les autres.</p>
+    <p><strong>Ce que ça implique</strong> : le titre, les participants et le début de la transcription (environ deux pages) partent chez Anthropic, par ton compte Claude ; chaque classement consomme un peu de ton abonnement (petit modèle, quelques milliers de jetons). Rien d’autre n’est lu, et tu peux l’arrêter ici à tout moment.</p>
+    <div class="boutons-encart"><button class="bouton contour" data-claude="1">Activer</button><button class="bouton lien" data-claude="0">Non merci</button></div>
+  </div></div>`;
+  return `<p class="reglage-claude">${ic("etincelle", 16)} Classement par Claude Code : ${c.choix ? "activé" : "désactivé"}.
+    <button class="lien" data-claude="${c.choix ? 0 : 1}">${c.choix ? "Désactiver" : "Activer"}</button></p>`;
+}
+async function choisirClaude(active) {
+  const avant = etat.claude.choix;
+  etat.claude.choix = active;  // optimiste
+  if (!etat.detail) accueil(etat.visios.length ? "Choisis une visio à gauche." : "Tes visios apparaîtront ici après ton prochain appel.");
+  try { await api("/api/claude", { active }); message(active ? "Classement par Claude Code activé." : "Classement par Claude Code désactivé.", "succes"); }
+  catch (e) { etat.claude.choix = avant; message(e.message); if (!etat.detail) accueil("Choisis une visio à gauche."); }
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-claude]"); if (b) choisirClaude(b.dataset.claude === "1"); });
 
 // ----- liste -----
 function correspond(v) {
@@ -472,7 +499,7 @@ $("#ic-recherche").innerHTML = ic("rechercher", 16);
 async function charger() {
   try {
     const d = await api("/api/visios");
-    etat.visios = d.visios.sort((a, b) => b.id.localeCompare(a.id)); etat.projets = d.projets; etat.bilans = d.bilans;
+    etat.visios = d.visios.sort((a, b) => b.id.localeCompare(a.id)); etat.projets = d.projets; etat.bilans = d.bilans; etat.claude = d.claude;
     document.title = `Mes visios · ${d.outil}`;
     dessinerListe();
     if (!etat.detail) accueil(etat.visios.length ? "Choisis une visio à gauche." : "Tes visios apparaîtront ici après ton prochain appel.");

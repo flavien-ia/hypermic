@@ -134,6 +134,13 @@ Puis écris `config.json` à la racine du projet (il est propre à la machine et
 
 Termes du vocabulaire : 50 caractères et 5 mots au plus chacun, sans `< > { } [ ] \`.
 
+**Puis une question à part, facultative : le classement par Claude Code.** Regarde d'abord si Claude Code existe en ligne de commande : `command -v claude || ls ~/.local/bin/claude*`. S'il n'y est pas (seule l'application de bureau est installée), ne pose pas la question : dis-lui en une phrase que la page Mes visios la lui posera le jour où Claude Code sera installé en ligne de commande. Sinon, explique-lui, puis demande « Tu veux l'activer ? » :
+
+- **À quoi ça sert** : HyperMic propose tout seul le projet de chaque nouvelle visio d'après ses choix passés (même réunion à l'agenda, mêmes participants). Quand il ne devine pas (un appel WhatsApp, un enregistrement du téléphone, une première visio avec quelqu'un), il peut demander à Claude Code de choisir parmi ses projets, d'après le début de la conversation. La proposition reste à confirmer d'un clic, comme les autres.
+- **Ce que ça implique** : le titre, les participants et le début de la transcription (environ deux pages) partent chez Anthropic, par son compte Claude ; chaque classement consomme un peu de son abonnement (petit modèle, quelques milliers de jetons, bien moins qu'un message dans Claude Code). Rien n'est installé en plus, et elle peut l'arrêter à tout moment depuis la page Mes visios.
+
+Ajoute sa réponse à `config.json` : `"classement_claude": true` ou `false`. Sans réponse, la page Mes visios lui reposera la question.
+
 ## Étape 5 : installer, tester, lancer
 
 1. **Dépendances** : `uv sync` à la racine du projet. Il installe Python si besoin et crée `.venv`. Vérifie que `.venv/bin/python` (Mac) ou `.venv/Scripts/pythonw.exe` (Windows) existe.
@@ -177,6 +184,7 @@ Termes du vocabulaire : 50 caractères et 5 mots au plus chacun, sans `< > { } [
    - l'icône (près de l'horloge sur PC, dans la barre des menus sur Mac) : grise en veille, arc-en-ciel qui tourne pendant un enregistrement, orange pendant la transcription ; son menu permet d'enregistrer à la main, d'arrêter, d'annuler ;
    - **prévenir les gens** : l'enregistrement est automatique, et c'est à elle de dire à ses interlocuteurs qu'elle enregistre. Une fenêtre le lui rappelle au début de chaque enregistrement, avec un bouton « Ne pas enregistrer » ;
    - **pour parcourir ses visios** : « Mes visios » dans le menu de l'icône ouvre une page dans son navigateur (par mois ou par projet, recherche, écoute, choix du projet de chaque visio) ;
+   - **le projet de chaque visio** : l'outil le propose d'après ses choix passés (et par Claude Code si elle l'a activé), marqué « proposé » jusqu'à ce qu'elle le confirme dans Mes visios ;
    - **pour un compte rendu** : taper `/hypermic` dans Claude Code (le compte rendu d'une visio, le point sur un projet, ou le bilan d'un mois). Ces skills sont installées dans Claude Code au premier démarrage de l'outil ;
    - **les mises à jour sont automatiques** : l'outil regarde toutes les 6 heures s'il existe une nouvelle version, la télécharge, et l'installe dès qu'il est libre (aucun enregistrement ni transcription en cours) ; il se relance alors seul, en quelques secondes, et le dit par une notification. Le menu de l'icône affiche la version et permet de chercher tout de suite. Pour les couper : `"mises_a_jour": false` dans `config.json` ;
    - si elle change de clé ElevenLabs : la ranger au coffre de la même façon, puis `node scripts/secrets.mjs` ;

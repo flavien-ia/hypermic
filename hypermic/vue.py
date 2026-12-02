@@ -15,6 +15,7 @@ Ce qu'il sert :
   POST /api/projet             {id, projet} : le projet de la visio (champ de l'en-tête)
   POST /api/titre              {id, titre} : renomme la visio (dossier et titre du texte)
   POST /api/supprimer          {id} : la visio part à la corbeille du système
+  POST /api/claude             {active} : accepter ou refuser le classement par Claude Code
 
 Un identifiant de visio est « AAAA-MM/<nom du dossier> », toujours vérifié contre la liste
 réelle des visios : aucun chemin venu de la page n'est suivi tel quel.
@@ -28,7 +29,7 @@ import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import config, rangement
+from . import claude_code, config, rangement
 
 log = logging.getLogger("hypermic")
 PAGE = config.RACINE / "hypermic" / "vue" / "index.html"
@@ -90,7 +91,8 @@ def liste():
         bilans = sorted(f.name for f in d.glob("*.md"))
     projets = sorted({v["projet"] for v in visios if v["projet"]}, key=str.lower)
     return {"visios": visios, "projets": projets, "bilans": bilans, "dossier": str(config.SORTIE),
-            "outil": config.NOM_OUTIL}
+            "outil": config.NOM_OUTIL,
+            "claude": {"choix": claude_code.choix(), "disponible": claude_code.trouver() is not None}}
 
 
 def _corps(texte):
@@ -286,6 +288,9 @@ class _Requete(BaseHTTPRequestHandler):
                 self._json(renommer(donnees.get("id"), donnees.get("titre")))
             elif url.path == "/api/supprimer":
                 self._json(supprimer(donnees.get("id")))
+            elif url.path == "/api/claude":
+                claude_code.poser_choix(donnees.get("active") is True)
+                self._json({"choix": claude_code.choix()})
             else:
                 self._json({"erreur": "inconnu"}, 404)
         except ErreurVue as e:

@@ -248,9 +248,31 @@ def proposer_projet(dossier):
     return None
 
 
+def _proposer_par_claude(dossier):
+    """Quand l'apprentissage ne trouve rien : Claude Code, si la personne l'a accepté."""
+    from . import claude_code
+    if claude_code.choix() is not True:
+        return None
+    projets = {}
+    for mois, v in visios():
+        if v == dossier:
+            continue
+        try:
+            ev = entete((v / TRANSCRIPTION).read_text(encoding="utf-8")[:4000])
+        except OSError:
+            continue
+        if ev.get("projet") and not ev.get("projet_auto"):
+            projets.setdefault(ev["projet"], []).append(v.name.split(" - ", 1)[-1])
+    texte = (dossier / TRANSCRIPTION).read_text(encoding="utf-8")
+    corps = re.sub(r"^---\r?\n.*?\r?\n---\r?\n", "", texte, count=1, flags=re.S)
+    return claude_code.proposer(entete(texte), corps, projets)
+
+
 def classer_nouvelle(dossier):
     """Pose le projet proposé sur une visio qui vient d'arriver, marqué « proposé » (à confirmer)."""
     choix = proposer_projet(dossier)
+    if not choix:
+        choix = _proposer_par_claude(dossier)
     if not choix:
         return None
     projet, raison = choix

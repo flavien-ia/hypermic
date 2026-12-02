@@ -14,7 +14,7 @@ L'enregistrement est automatique : prévenir tes interlocuteurs reste à ta char
 
 Chaque visio a son dossier, rangé par mois : la transcription, le son et, si tu le demandes, un compte rendu.
 
-- **Mes visios**, dans le menu de l'icône, ouvre une page dans ton navigateur : tes visios par mois ou par projet, la recherche dans tout ce qui a été dit, l'écoute (un clic sur une phrase fait entendre le passage), et le choix du projet de chaque visio.
+- **Mes visios**, dans le menu de l'icône, ouvre une page dans ton navigateur : tes visios par mois ou par projet, la recherche dans tout ce qui a été dit, l'écoute (un clic sur une phrase fait entendre le passage), et le choix du projet de chaque visio. HyperMic propose lui-même le projet des nouvelles visios d'après tes choix passés (même réunion, mêmes participants), et, si tu l'acceptes, demande à Claude Code de classer celles qu'il ne devine pas ; tu confirmes d'un clic.
 - **`/hypermic` dans Claude Code** fait le compte rendu d'une visio, le point sur un projet, ou le bilan d'un mois.
 
 ## Installer
