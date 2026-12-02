@@ -10,13 +10,16 @@ sur l'outil, qui tourne sous l'identité de HyperMic.app.
 """
 import sys
 import time
+from pathlib import Path
 
-import AppKit
-import pystray
-from PIL import Image
-from PyObjCTools import AppHelper
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # lancé depuis mac/ : le projet est au-dessus
 
-from hypermic.mac import systeme
+import AppKit  # noqa: E402
+import pystray  # noqa: E402
+from PIL import Image  # noqa: E402
+from PyObjCTools import AppHelper  # noqa: E402
+
+from hypermic.mac import systeme  # noqa: E402
 
 AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)
 barre = AppKit.NSStatusBar.systemStatusBar()
