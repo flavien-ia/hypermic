@@ -65,6 +65,11 @@
   .element .extrait { margin-top: 4px; font-size: 13px; color: var(--gris); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .pastille { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-family: var(--titre); font-weight: 700; font-size: 12px; letter-spacing: 0.03em; white-space: nowrap; }
   .vide { padding: 32px 16px; color: var(--gris); text-align: center; }
+  .neutre { background: var(--creux); color: var(--gris); font-family: var(--sans); font-weight: 500; letter-spacing: 0; }
+  .proposition { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: -16px 0 32px; font-size: 14px; color: var(--gris); }
+  .proposition .ic-wrap { color: var(--texte); }
+  .lien { font-weight: 600; color: var(--texte); text-decoration: underline; text-decoration-color: var(--bordure-forte); text-underline-offset: 4px; }
+  .lien:hover { text-decoration-color: var(--violet); text-decoration-thickness: 2px; }
 
   /* ── Une visio ── */
   .vue { overflow-y: auto; min-height: 0; }
@@ -266,7 +271,8 @@ function dessinerListe() {
         <div class="t">${surligne(v.titre)}</div>
         <div class="m"><span>${esc(quand(v))}${v.duree ? ` · <span class="mono">${v.duree}</span> min` : ""}</span>
           ${v.compte_rendu ? `<span class="pastille" style="background:#00C89626;color:#007155">${ic("coche", 12)}CR</span>` : ""}
-          ${v.projet && etat.vue === "mois" ? pastilleProjet(v.projet) : ""}</div>
+          ${v.projet && etat.vue === "mois" ? pastilleProjet(v.projet) : ""}
+          ${v.projet_auto ? `<span class="pastille neutre" title="${esc(v.projet_raison)}">proposé</span>` : ""}</div>
         ${passages && passages.length ? `<div class="extrait">${surligne(passages[0].texte)}</div>` : ""}
       </button>`; }).join("")}`).join("");
 }
@@ -299,6 +305,9 @@ function dessinerVisio() {
       <button class="bouton contour" id="projet" aria-haspopup="menu">${d.projet ? `<span class="point" style="background:${teinte(d.projet).vive}"></span>${esc(d.projet)}` : "Choisir un projet"}${ic("bas", 16)}</button>
       <button class="bouton danger-discret" id="supprimer">${ic("supprimer", 16)}Supprimer</button>
     </div>
+    ${d.projet_auto ? `<div class="proposition"><span class="ic-wrap">${ic("etincelle", 16, "#FFE500")}</span>
+      <span>Projet proposé d’après tes choix : ${esc(d.projet_raison)}.</span>
+      <button class="lien" data-projet="${esc(d.projet)}">Confirmer</button></div>` : ""}
     ${d.audio ? `<div class="lecteur"><audio id="audio" controls preload="metadata" src="/audio?id=${encodeURIComponent(d.id)}&j=${encodeURIComponent(J)}"></audio></div>` : ""}
     <div class="onglets" role="tablist">
       <button role="tab" data-onglet="cr" aria-selected="${etat.onglet === "cr"}">${ic("carnet", 16)}Compte rendu</button>
@@ -382,10 +391,11 @@ async function poserProjet(projet) {
   fermerMenu();
   const d = etat.detail, avant = d.projet, v = etat.visios.find(x => x.id === d.id);
   const recalculer = () => { etat.projets = [...new Set(etat.visios.map(x => x.projet).filter(Boolean))].sort((a, b) => a.localeCompare(b)); };
-  d.projet = projet; if (v) v.projet = projet; recalculer();
+  const avantAuto = d.projet_auto;
+  d.projet = projet; d.projet_auto = false; if (v) { v.projet = projet; v.projet_auto = false; } recalculer();
   dessinerVisio(); dessinerListe();
   try { await api("/api/projet", { id: d.id, projet }); }
-  catch (e) { d.projet = avant; if (v) v.projet = avant; recalculer(); dessinerVisio(); dessinerListe(); message("Projet non enregistré : " + e.message); }
+  catch (e) { d.projet = avant; d.projet_auto = avantAuto; if (v) { v.projet = avant; v.projet_auto = avantAuto; } recalculer(); dessinerVisio(); dessinerListe(); message("Projet non enregistré : " + e.message); }
 }
 async function renommer(el) {
   const d = etat.detail, titre = el.textContent.trim();

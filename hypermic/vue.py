@@ -73,6 +73,8 @@ def _resume(id_, v):
         "duree": e.get("duree_min") or 0,
         "application": e.get("application") or "",
         "projet": e.get("projet") or "",
+        "projet_auto": bool(e.get("projet") and e.get("projet_auto")),
+        "projet_raison": e.get("projet_raison") or "",
         "participants": [p for p in (e.get("participants_agenda") or []) if p],
         "voix": [p for p in (e.get("voix") or []) if p],
         "compte_rendu": (v / rangement.COMPTE_RENDU).is_file(),
@@ -148,14 +150,11 @@ def bilan(nom):
 def poser_projet(id_, projet):
     v = _dossier(id_)
     projet = re.sub(r"\s+", " ", str(projet or "")).strip().replace('"', "'")[:80]
-    f = v / rangement.TRANSCRIPTION
-    texte = f.read_text(encoding="utf-8")
-    m = re.match(r"^(---\r?\n)(.*?)(\r?\n---)", texte, re.S)
-    if not m:
-        raise ErreurVue("en-tête de la transcription illisible")
-    lignes = [l for l in m[2].splitlines() if not l.startswith("projet:")]
-    lignes.append(f"projet: {json.dumps(projet, ensure_ascii=False)}")
-    f.write_text(m[1] + "\n".join(lignes) + texte[m.end(2):], encoding="utf-8")
+    try:
+        # Un choix de la personne, même identique à la proposition, la confirme : il devient un modèle.
+        rangement.poser_champs(v / rangement.TRANSCRIPTION, {"projet": projet}, retirer=("projet_auto", "projet_raison"))
+    except ValueError as e:
+        raise ErreurVue(str(e))
     rangement.refaire_sommaire()
     log.info("Projet de « %s » : %s (page Mes visios)", v.name, projet or "aucun")
     return {"id": id_, "projet": projet}

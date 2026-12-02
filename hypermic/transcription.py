@@ -292,6 +292,10 @@ def _ecrire(base, titre, debut, duree, application, reunion, participants, noms,
     cible = dossier / rangement.TRANSCRIPTION
     cible.write_text("\n".join(entete) + "\n".join(corps), encoding="utf-8")
     try:
+        rangement.classer_nouvelle(dossier)
+    except Exception:
+        log.exception("Projet impossible à proposer pour %s", dossier.name)
+    try:
         rangement.refaire_sommaire()
     except Exception:
         log.exception("Sommaire impossible à refaire")

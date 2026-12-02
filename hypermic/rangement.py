@@ -121,7 +121,7 @@ def _ligne(mois, v, e, titre, quand):
     if (v / COMPTE_RENDU).exists():
         texte += f" [Compte rendu](<{mois}/{v.name}/{COMPTE_RENDU}>)."
     if e.get("projet"):
-        texte += f" Projet : {e['projet']}."
+        texte += f" Projet : {e['projet']}" + (" (proposé par l'outil, à confirmer)." if e.get("projet_auto") else ".")
     participants = [p for p in (e.get("participants_agenda") or []) if p]
     voix = [p for p in (e.get("voix") or []) if p]
     if participants:
@@ -176,6 +176,87 @@ def refaire_sommaire():
     tmp = cible.with_name(SOMMAIRE + ".tmp")
     tmp.write_text("\n".join(lignes) + "\n", encoding="utf-8")
     os.replace(tmp, cible)
+
+
+# ----- l'en-tête, et le projet proposé d'après les choix de la personne -----
+
+def poser_champs(fichier, champs, retirer=()):
+    """Réécrit des champs de l'en-tête YAML d'une transcription, sans toucher au reste."""
+    texte = fichier.read_text(encoding="utf-8")
+    m = re.match(r"^(---\r?\n)(.*?)(\r?\n---)", texte, re.S)
+    if not m:
+        raise ValueError("en-tête de la transcription illisible")
+    cles = set(champs) | set(retirer)
+    lignes = [l for l in m[2].splitlines() if l.partition(":")[0].strip() not in cles]
+    lignes += [f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in champs.items()]
+    fichier.write_text(m[1] + "\n".join(lignes) + texte[m.end(2):], encoding="utf-8")
+
+
+# Titres qui ne disent rien de la réunion (nom de l'application, dépôt sans nom) :
+# ils ne servent pas à reconnaître un projet.
+TITRES_VIDES = {"visio", "enregistrement", "enregistrement manuel", "fichier depose", "zoom", "google meet", "meet",
+                "microsoft teams", "teams", "whatsapp", "signal", "facetime", "slack", "discord", "skype", "webex"}
+
+
+def _cle(texte):
+    """Un titre réduit à ses mots : minuscules, sans accents, sans chiffres ni ponctuation."""
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(texte or "")).encode("ascii", "ignore").decode().lower()
+    t = re.sub(r"[^a-z]+", " ", t).strip()
+    return "" if t in TITRES_VIDES else t
+
+
+def _personnes(e):
+    return {p.strip().lower() for p in (e.get("participants_agenda") or []) if p and p.strip()}
+
+
+def proposer_projet(dossier):
+    """Le projet d'une nouvelle visio, appris des visios que la personne a classées elle-même.
+
+    Dans l'ordre : même titre de réunion à l'agenda (une réunion récurrente) ; sinon même
+    titre de visio (un dépôt nommé pareil) ; sinon des participants communs avec des visios
+    toutes classées dans UN seul projet. Seuls les choix confirmés servent de modèle, jamais
+    une proposition : une erreur ne se propage pas. Rend (projet, raison) ou None."""
+    e = entete((dossier / TRANSCRIPTION).read_text(encoding="utf-8")[:4000])
+    reunion = _cle(e.get("reunion"))
+    titre = _cle(dossier.name.split(" - ", 1)[-1])
+    personnes = _personnes(e)
+    modeles = []
+    for mois, v in visios():
+        if v == dossier:
+            continue
+        try:
+            ev = entete((v / TRANSCRIPTION).read_text(encoding="utf-8")[:4000])
+        except OSError:
+            continue
+        if ev.get("projet") and not ev.get("projet_auto"):
+            modeles.append((v, ev))  # du plus récent au plus ancien
+    for v, ev in modeles:
+        if reunion and _cle(ev.get("reunion")) == reunion:
+            return ev["projet"], f"même réunion à l'agenda que « {v.name} »"
+    for v, ev in modeles:
+        if titre and _cle(v.name.split(" - ", 1)[-1]) == titre:
+            return ev["projet"], f"même titre que « {v.name} »"
+    if personnes:
+        communs = [(v, ev) for v, ev in modeles if personnes & _personnes(ev)]
+        projets = {ev["projet"] for _, ev in communs}
+        if len(projets) == 1:
+            v, ev = communs[0]
+            noms = {p.strip().lower(): p.strip() for p in (e.get("participants_agenda") or []) if p and p.strip()}
+            qui = ", ".join(sorted(noms[p] for p in personnes & _personnes(ev)))
+            return ev["projet"], f"avec {qui}, comme « {v.name} »"
+    return None
+
+
+def classer_nouvelle(dossier):
+    """Pose le projet proposé sur une visio qui vient d'arriver, marqué « proposé » (à confirmer)."""
+    choix = proposer_projet(dossier)
+    if not choix:
+        return None
+    projet, raison = choix
+    poser_champs(dossier / TRANSCRIPTION, {"projet": projet, "projet_auto": True, "projet_raison": raison})
+    log.info("Projet proposé pour « %s » : %s (%s)", dossier.name, projet, raison)
+    return projet
 
 
 def migrer():

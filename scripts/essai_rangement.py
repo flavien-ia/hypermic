@@ -109,6 +109,33 @@ def main():
         assert "- (sans projet) : 3 visio(s)." in s
         assert "[Compte rendu](<2026-11/2026-11-06 17h17 - Echange CPF (2)/compte-rendu.md>)" in s
         print("3. sommaire, projets et comptes rendus : ok")
+
+        # 4. Le projet appris des choix de la personne (v1 : « Echange Orange », Paul Martin, projet Orange)
+        from hypermic import vue
+        def nouvelle(heure, titre, reunion, participants):
+            md, _ = transcription._ecrire(f"2026-12-01 {heure} - {titre}", titre, datetime(2026, 12, 1, int(heure[:2])),
+                                          600, "Zoom", {"titre": reunion} if reunion else {}, participants,
+                                          {"a": "Moi"}, resultat, mix)
+            return rangement.entete(md.read_text(encoding="utf-8")), md.parent
+        e, a = nouvelle("09h00", "Echange Orange", "Echange Orange", [])
+        assert e.get("projet") == "Orange" and e.get("projet_auto") is True and "même réunion" in e["projet_raison"], e
+        e, b = nouvelle("10h00", "Point divers", "Point divers", ["Paul Martin"])
+        assert e.get("projet") == "Orange" and "Paul Martin" in e["projet_raison"], e
+        # Une proposition ne sert jamais de modèle : même titre que « Point divers », pas de projet appris.
+        e, _ = nouvelle("11h00", "Point divers", "", [])
+        assert not e.get("projet"), e
+        # Paul est aussi dans un autre projet confirmé : plus de décision par les participants.
+        vue.poser_projet(f"2026-11/{v2.name}", "CPF")
+        e, _ = nouvelle("12h00", "Autre sujet", "Autre sujet", ["Paul Martin"])
+        assert not e.get("projet"), e
+        # Confirmer depuis la page retire la marque « proposé ».
+        vue.poser_projet(f"2026-12/{b.name}", "Orange")
+        e = rangement.entete((b / "transcription.md").read_text(encoding="utf-8"))
+        assert e["projet"] == "Orange" and "projet_auto" not in e and "projet_raison" not in e, e
+        rangement.refaire_sommaire()
+        s = (sortie / "SOMMAIRE.md").read_text(encoding="utf-8")
+        assert "Projet : Orange (proposé par l'outil, à confirmer)." in s
+        print("4. projet appris des choix, proposé puis confirmé : ok")
         print()
         print(s)
     print("tout est bon")
