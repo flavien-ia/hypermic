@@ -1,0 +1,8 @@
+Archivo
+Copyright 2016 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+The license is available with a FAQ at: https://openfontlicense.org
+
+Fichier : Archivo-latin.woff2, police variable (graisse 100 à 900, largeur 62 à 125 %),
+sous-ensemble latin, la même que celle du design system Hypervibe.

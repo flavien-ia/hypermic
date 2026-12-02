@@ -13,7 +13,10 @@ import numpy as np
 import pystray
 from PIL import Image, ImageDraw
 
-from . import agenda, avertissement, config, micro, sessions_audio, systeme, transcription, vigie
+import miseajour
+
+from . import agenda, avertissement, config, micro, rangement, sessions_audio, systeme, transcription, vigie
+from .vue import Vue
 from .enregistreur import Enregistrement
 
 log = logging.getLogger("hypermic")
@@ -99,6 +102,12 @@ class App:
         self.prolonge = False       # passé 4 h, on continue tant que quelqu'un parle
         self.a_confirmer = False
         self.exclusions = config.exclusions()
+        self.version = miseajour.version_actuelle()
+        self.maj_prete = None       # version téléchargée, installée dès que l'outil est libre
+        self.chercher_maj = threading.Event()
+        self.code_sortie = 0        # Mac : CODE_RELANCE pour que le LaunchAgent relance l'outil
+        self.vue = Vue()
+        systeme.avant_icone()
         self.icone = pystray.Icon(config.IDENT, _icone("veille"), f"{config.NOM_OUTIL} : en veille", self._menu())
 
     # ----- menu -----
@@ -113,11 +122,16 @@ class App:
             M("Annuler cet enregistrement", self._annuler, visible=lambda i: self.enr is not None),
             pystray.Menu.SEPARATOR,
             M("Démarrage automatique", self._basculer_auto, checked=lambda i: self.auto),
-            M("Ouvrir les transcriptions", lambda: systeme.ouvrir(config.SORTIE)),
+            M("Mes visios", self._ouvrir_vue),
+            M("Ouvrir le dossier des transcriptions", lambda: systeme.ouvrir(config.SORTIE)),
             M("Ouvrir le dossier de dépôt (« A transcrire »)", lambda: systeme.ouvrir(config.DEPOT)),
             M("Retenter les transcriptions en attente", self._retenter,
               visible=lambda i: bool(self._en_attente())),
             pystray.Menu.SEPARATOR,
+            M(lambda i: f"Version {self.version}" + (f" (la {self.maj_prete} s'installe dès que je suis libre)"
+                                                     if self.maj_prete else ""), None, enabled=False),
+            M("Rechercher une mise à jour", lambda: self.chercher_maj.set(),
+              visible=lambda i: miseajour.actives()[0] and not self.maj_prete),
             M("Quitter", self._quitter),
         )
 
@@ -264,6 +278,14 @@ class App:
         self.ignorer = True
         threading.Thread(target=self._arreter, kwargs={"garder": False, "raison": raison}, daemon=True).start()
         self._notifier("Enregistrement annulé, rien n'est gardé.")
+
+    def _ouvrir_vue(self, *_):
+        try:
+            self.vue.ouvrir()
+            log.info("Page Mes visios ouverte depuis le menu")
+        except Exception as e:
+            log.exception("Page Mes visios impossible à ouvrir")
+            self._notifier(f"Page Mes visios impossible à ouvrir : {str(e)[:100]}")
 
     def _retenter(self, *_):
         log.info("Nouvel essai des transcriptions en attente, demandé depuis le menu")
@@ -474,11 +496,20 @@ class App:
     def _surveiller_depot(self):
         vus = {}      # fichier -> (taille, instant du dernier changement)
         echecs = {}   # fichier -> (nombre d'échecs, instant du prochain essai)
+        sommaire = None
         while True:
             try:
                 self._passage_depot(vus, echecs)
             except Exception:
                 log.exception("Erreur dans la surveillance du dossier de dépôt")
+            # Même passage : le sommaire suit le dossier (visio rangée, supprimée, classée à la main).
+            try:
+                sig = rangement.signature()
+                if sig != sommaire:
+                    rangement.refaire_sommaire()
+                    sommaire = sig
+            except Exception:
+                log.exception("Sommaire impossible à refaire")
             time.sleep(config.DEPOT_INTERVALLE)
 
     def _passage_depot(self, vus, echecs):
@@ -553,14 +584,119 @@ class App:
             self.reveil_file.wait(timeout=15 * 60)
             self.reveil_file.clear()
 
-    def lancer(self):
+    # ----- mises à jour -----
+
+    def _mettre_a_jour(self):
+        """Toutes les 6 h (et 2 min après le démarrage, ou à la demande depuis le menu) :
+        une version plus récente est téléchargée, puis installée par une relance dès
+        que l'outil est libre."""
+        ok, raison = miseajour.actives()
+        if not ok:
+            log.info("Mises à jour automatiques désactivées : %s", raison)
+            return
+        self.chercher_maj.wait(timeout=120)
+        while True:
+            self.chercher_maj.clear()
+            try:
+                version = miseajour.chercher(journal=log.info)
+            except Exception as e:
+                version = None
+                log.warning("Recherche de mise à jour impossible, nouvel essai dans 6 h : %s", str(e)[:200])
+            if version:
+                self.maj_prete = version
+                log.info("Version %s téléchargée et vérifiée : installée dès qu'aucun enregistrement "
+                         "ni transcription n'est en cours", version)
+                self._rafraichir()
+                while self.enr or self.transcriptions or self.question_ouverte:
+                    time.sleep(30)
+                time.sleep(5)
+                if self.enr or self.transcriptions or self.question_ouverte:
+                    continue
+                log.info("%s se relance pour passer de la version %s à la %s", config.NOM_OUTIL, self.version, version)
+                self.code_sortie = systeme.relancer_apres_maj()
+                self.icone.stop()
+                return
+            self.chercher_maj.wait(timeout=6 * 3600)
+
+    def _annoncer_maj(self, r):
+        if r["ok"]:
+            log.info("Mis à jour : version %s installée (avant : %s)%s%s", r["version"], r["avant"],
+                     ", dépendances mises à jour" if r.get("dependances") else "",
+                     ", application reconstruite" if r.get("application") else "")
+            self._notifier(f"{config.NOM_OUTIL} est passé en version {r['version']}.")
+        else:
+            log.error("Mise à jour vers la version %s en échec, la %s reste en place : %s",
+                      r["version"], r["avant"], r["erreur"])
+            self._notifier(f"La mise à jour vers la version {r['version']} a échoué, l'ancienne version reste en place.")
+
+    def _preparer_dossier(self):
+        """Au démarrage : anciennes transcriptions rangées, emplacements notés pour les skills,
+        skills de HyperMic installées dans Claude Code."""
+        for etape in (rangement.migrer, rangement.noter_emplacements, installer_skills):
+            try:
+                etape()
+            except Exception:
+                log.exception("Préparation au démarrage en échec (%s)", etape.__name__)
+
+    def lancer(self, resultat_maj=None):
+        self._preparer_dossier()
+        try:
+            self.vue.demarrer()
+        except Exception:
+            log.exception("Page Mes visios : serveur local impossible à démarrer")
         threading.Thread(target=self._surveiller, daemon=True, name="surveillance").start()
         threading.Thread(target=self._travailler, daemon=True, name="file").start()
         threading.Thread(target=self._veiller, daemon=True, name="vigie").start()
         threading.Thread(target=self._surveiller_depot, daemon=True, name="depot").start()
         threading.Thread(target=self._animer, daemon=True, name="animation").start()
+        threading.Thread(target=self._mettre_a_jour, daemon=True, name="mises à jour").start()
         systeme.preparer_icone()
-        self.icone.run(setup=lambda i: setattr(i, "visible", True))
+
+        def setup(i):
+            i.visible = True
+            systeme.sur_le_fil_principal(lambda: systeme.apres_icone(i))
+            if resultat_maj:
+                self._annoncer_maj(resultat_maj)
+
+        self.icone.run(setup=setup)
+        return self.code_sortie
+
+
+def installer_skills():
+    """Copie les skills de HyperMic (.claude/skills/hypermic-*) dans ~/.claude/skills, pour que
+    Claude Code les trouve quel que soit le dossier où il travaille. Refait à chaque démarrage :
+    une mise à jour de l'outil met donc aussi ses skills à jour. Pas dans une copie de
+    développement : on y travaille sur les skills du projet, qui se chargent depuis ce dossier."""
+    import shutil
+    from pathlib import Path
+    if not miseajour.actives()[0]:
+        return
+    marque = ".installee-par-hypermic"  # seules les skills portant cette marque sont remplacées ou retirées
+    source = config.RACINE / ".claude" / "skills"
+    cible = Path.home() / ".claude" / "skills"
+    noms = set()
+    for skill in sorted(source.glob("hypermic*")):
+        if not (skill / "SKILL.md").is_file():
+            continue
+        noms.add(skill.name)
+        dest = cible / skill.name
+        if dest.exists() and not (dest / marque).exists():
+            log.warning("Skill %s déjà présente dans Claude Code sans venir de HyperMic : laissée telle quelle", skill.name)
+            continue
+        neuf = {f.relative_to(skill): f.read_bytes() for f in skill.rglob("*") if f.is_file()}
+        actuel = {f.relative_to(dest): f.read_bytes() for f in dest.rglob("*")
+                  if f.is_file() and f.name != marque} if dest.exists() else {}
+        if neuf == actuel:
+            continue
+        if dest.exists():
+            shutil.rmtree(dest)
+        shutil.copytree(skill, dest)
+        (dest / marque).write_text("Installée et mise à jour par HyperMic.\n", encoding="utf-8")
+        log.info("Skill %s installée dans Claude Code", skill.name)
+    for ancienne in cible.glob("hypermic*"):
+        if ancienne.name not in noms and (ancienne / marque).exists():
+            shutil.rmtree(ancienne)
+            log.info("Skill %s retirée de Claude Code (elle n'existe plus dans HyperMic)", ancienne.name)
 
 
 class _FormatLisible(logging.Formatter):
@@ -612,7 +748,10 @@ def main():
             log.info("Lancement à la main alors que %s tourne déjà : rien à faire", config.NOM_OUTIL)
             systeme.deja_lance()
         return
-    log.info("%s démarre%s", config.NOM_OUTIL, " (relancé automatiquement : il s'était arrêté)" if veille else "")
-    App().lancer()
+    log.info("%s %s démarre%s", config.NOM_OUTIL, miseajour.version_actuelle(),
+             " (relancé automatiquement : il s'était arrêté)" if veille else "")
+    code = App().lancer(miseajour.resultat())
     log.info("%s s'arrête", config.NOM_OUTIL)
     del verrou
+    if code:
+        sys.exit(code)

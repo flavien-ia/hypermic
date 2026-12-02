@@ -1,6 +1,6 @@
 # Installer HyperMic sur un nouvel ordinateur (Mac ou PC)
 
-Ce fichier est un prompt pour Claude Code. Pour installer l'outil : glisser dans Claude Code ce fichier et le zip du projet (`HyperMic.zip`), et envoyer.
+Ce fichier est un prompt pour Claude Code. Pour installer l'outil : télécharger depuis la page de la dernière version (https://github.com/flavien-ia/hypermic/releases/latest) ce fichier (`Installer-HyperMic.md`) et le zip du système (`HyperMic-windows.zip` ou `HyperMic-mac.zip`), les glisser dans Claude Code, et envoyer.
 
 ---
 
@@ -45,7 +45,7 @@ echo "$VAULT"
 
 ## Étape 0 : dézipper le projet
 
-Le code est dans le zip glissé avec ce fichier (`HyperMic.zip`). Son chemin figure dans le message ; sinon, cherche `HyperMic*.zip` dans Téléchargements, sur le Bureau et dans le dossier courant, et demande s'il reste introuvable.
+Le code est dans le zip glissé avec ce fichier (`HyperMic-windows.zip` ou `HyperMic-mac.zip`). S'il n'y en a pas, télécharge celui du système depuis https://github.com/flavien-ia/hypermic/releases/latest (avec `curl -L`). Son chemin figure dans le message ; sinon, cherche `HyperMic*.zip` dans Téléchargements, sur le Bureau et dans le dossier courant, et demande s'il reste introuvable.
 
 1. Choisis où installer :
    - **Mac** : `~/HyperMic`. Pas dans `~/Documents` ni sur le Bureau (souvent synchronisés par iCloud), ni dans Dropbox.
@@ -176,6 +176,9 @@ Termes du vocabulaire : 50 caractères et 5 mots au plus chacun, sans `< > { } [
 2. **Dis-lui l'essentiel**, en quelques lignes :
    - l'icône (près de l'horloge sur PC, dans la barre des menus sur Mac) : grise en veille, arc-en-ciel qui tourne pendant un enregistrement, orange pendant la transcription ; son menu permet d'enregistrer à la main, d'arrêter, d'annuler ;
    - **prévenir les gens** : l'enregistrement est automatique, et c'est à elle de dire à ses interlocuteurs qu'elle enregistre. Une fenêtre le lui rappelle au début de chaque enregistrement, avec un bouton « Ne pas enregistrer » ;
+   - **pour parcourir ses visios** : « Mes visios » dans le menu de l'icône ouvre une page dans son navigateur (par mois ou par projet, recherche, écoute, choix du projet de chaque visio) ;
+   - **pour un compte rendu** : taper `/hypermic` dans Claude Code (le compte rendu d'une visio, le point sur un projet, ou le bilan d'un mois). Ces skills sont installées dans Claude Code au premier démarrage de l'outil ;
+   - **les mises à jour sont automatiques** : l'outil regarde toutes les 6 heures s'il existe une nouvelle version, la télécharge, et l'installe dès qu'il est libre (aucun enregistrement ni transcription en cours) ; il se relance alors seul, en quelques secondes, et le dit par une notification. Le menu de l'icône affiche la version et permet de chercher tout de suite. Pour les couper : `"mises_a_jour": false` dans `config.json` ;
    - si elle change de clé ElevenLabs : la ranger au coffre de la même façon, puis `node scripts/secrets.mjs` ;
    - pour désinstaller : sur Mac `bash mac/installer.sh --desinstaller`, sur PC `Unregister-ScheduledTask HyperMic, HyperMic-veille`, puis supprimer le dossier du projet.
 3. **L'agenda Google n'est pas branché**, et l'outil marche sans : les titres viennent alors du nom de l'application (« Zoom », « Meet ») au lieu du titre de la réunion, et la question « tu veux enregistrer cette réunion ? » ne part que des visios ouvertes. Le brancher demande de créer un client OAuth Google à son nom et de ranger un jeton `calendar.readonly` au coffre (item `GCAL_API`, champ `refresh_token`) ; propose-le seulement si elle le demande.

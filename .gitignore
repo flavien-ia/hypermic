@@ -6,3 +6,4 @@ config.json
 mac/build/
 installateurs/
 CLAUDE.local.md
+.claude/launch.json

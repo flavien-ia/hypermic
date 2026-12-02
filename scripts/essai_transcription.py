@@ -22,8 +22,7 @@ from hypermic import agenda, config, transcription  # noqa: E402
 
 sortie = Path(sys.argv[1])
 config.SORTIE = sortie
-config.AUDIO = sortie / "audio"
-config.AUDIO.mkdir(parents=True, exist_ok=True)
+sortie.mkdir(parents=True, exist_ok=True)
 
 CLE = os.environ["ELEVENLABS_API_KEY"]
 voix = requests.get("https://api.elevenlabs.io/v1/voices", headers={"xi-api-key": CLE}, timeout=30).json()["voices"]

@@ -1,0 +1,356 @@
+"""La page « Mes visios » : un petit serveur web local, lancé avec l'outil, ouvert depuis le menu de l'icône.
+
+Il n'écoute que sur 127.0.0.1, sur un port libre choisi au démarrage, et chaque requête
+doit porter le jeton tiré au démarrage (dans l'adresse ouverte par le menu) : une autre
+page web ou un autre programme ne peut ni lire les visios ni rien y changer. L'en-tête
+Host est vérifié aussi (contre le rebinding DNS).
+
+Ce qu'il sert :
+  GET  /                       la page (hypermic/vue/index.html)
+  GET  /api/visios             toutes les visios (en-têtes seulement), les projets, les bilans
+  GET  /api/visio?id=          une visio : en-tête, tours de parole, compte rendu
+  GET  /api/recherche?q=       les passages des transcriptions qui contiennent ces mots
+  GET  /api/bilan?nom=         un compte rendu de projet ou de mois (dossier « Comptes rendus »)
+  GET  /audio?id=              le son, avec les requêtes partielles (Range) pour se déplacer
+  POST /api/projet             {id, projet} : le projet de la visio (champ de l'en-tête)
+  POST /api/titre              {id, titre} : renomme la visio (dossier et titre du texte)
+  POST /api/supprimer          {id} : la visio part à la corbeille du système
+
+Un identifiant de visio est « AAAA-MM/<nom du dossier> », toujours vérifié contre la liste
+réelle des visios : aucun chemin venu de la page n'est suivi tel quel.
+"""
+import json
+import logging
+import re
+import secrets
+import threading
+import urllib.parse
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import config, rangement
+
+log = logging.getLogger("hypermic")
+PAGE = config.RACINE / "hypermic" / "vue" / "index.html"
+TOUR = re.compile(r"^\*\*(.+?)\*\* \((\d+):(\d\d):(\d\d)\) : (.*)$")
+POLICES = {f.name: f for f in (PAGE.parent / "polices").glob("*.woff2")}  # liste fermée : aucun autre chemin n'est servi
+TYPES_AUDIO = {".opus": "audio/ogg", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav"}
+
+
+class ErreurVue(Exception):
+    def __init__(self, message, code=400):
+        super().__init__(message)
+        self.code = code
+
+
+# ----- lecture -----
+
+def _index():
+    return {f"{m}/{v.name}": v for m, v in rangement.visios()}
+
+
+def _dossier(id_):
+    v = _index().get(id_ or "")
+    if v is None:
+        raise ErreurVue("visio introuvable (supprimée ou renommée entre-temps ?)", 404)
+    return v
+
+
+def _audio(v):
+    for nom in ("audio.opus", "audio.mp3", "audio.m4a", "audio.wav"):
+        if (v / nom).is_file():
+            return v / nom
+    return None
+
+
+def _resume(id_, v):
+    e, titre, _ = rangement._infos(id_.split("/")[0], v)
+    return {
+        "id": id_,
+        "titre": titre,
+        "date": str(e.get("date") or ""),
+        "heure": str(e.get("debut") or ""),
+        "duree": e.get("duree_min") or 0,
+        "application": e.get("application") or "",
+        "projet": e.get("projet") or "",
+        "participants": [p for p in (e.get("participants_agenda") or []) if p],
+        "voix": [p for p in (e.get("voix") or []) if p],
+        "compte_rendu": (v / rangement.COMPTE_RENDU).is_file(),
+        "audio": _audio(v) is not None,
+    }
+
+
+def liste():
+    visios = [_resume(i, v) for i, v in _index().items()]
+    bilans = []
+    d = config.SORTIE / rangement.SYNTHESES
+    if d.is_dir():
+        bilans = sorted(f.name for f in d.glob("*.md"))
+    projets = sorted({v["projet"] for v in visios if v["projet"]}, key=str.lower)
+    return {"visios": visios, "projets": projets, "bilans": bilans, "dossier": str(config.SORTIE),
+            "outil": config.NOM_OUTIL}
+
+
+def _corps(texte):
+    """Le texte après l'en-tête YAML."""
+    m = re.match(r"^---\r?\n.*?\r?\n---\r?\n", texte, re.S)
+    return texte[m.end():] if m else texte
+
+
+def _tours(texte):
+    tours = []
+    for ligne in _corps(texte).splitlines():
+        m = TOUR.match(ligne)
+        if m:
+            t = int(m[2]) * 3600 + int(m[3]) * 60 + int(m[4])
+            tours.append({"nom": m[1], "t": t, "texte": m[5]})
+    return tours
+
+
+def visio(id_):
+    v = _dossier(id_)
+    texte = (v / rangement.TRANSCRIPTION).read_text(encoding="utf-8")
+    cr = v / rangement.COMPTE_RENDU
+    return {**_resume(id_, v), "tours": _tours(texte),
+            "compte_rendu_texte": cr.read_text(encoding="utf-8") if cr.is_file() else ""}
+
+
+def recherche(q):
+    """Les visios dont la transcription ou le compte rendu contient tous les mots, avec trois passages au plus."""
+    mots = [m for m in re.split(r"\s+", (q or "").strip().lower()) if m]
+    if not mots:
+        return {"resultats": []}
+    resultats = []
+    for id_, v in _index().items():
+        try:
+            texte = (v / rangement.TRANSCRIPTION).read_text(encoding="utf-8")
+            cr = (v / rangement.COMPTE_RENDU).read_text(encoding="utf-8") if (v / rangement.COMPTE_RENDU).is_file() else ""
+        except OSError:
+            continue
+        tout = (texte + "\n" + cr).lower()
+        if not all(m in tout for m in mots):
+            continue
+        passages = [t for t in _tours(texte) if any(m in t["texte"].lower() for m in mots)][:3]
+        resultats.append({"id": id_, "passages": passages})
+    return {"resultats": resultats}
+
+
+def bilan(nom):
+    d = config.SORTIE / rangement.SYNTHESES
+    fichiers = {f.name: f for f in d.glob("*.md")} if d.is_dir() else {}
+    if nom not in fichiers:
+        raise ErreurVue("compte rendu introuvable", 404)
+    return {"nom": nom, "texte": fichiers[nom].read_text(encoding="utf-8")}
+
+
+# ----- écriture -----
+
+def poser_projet(id_, projet):
+    v = _dossier(id_)
+    projet = re.sub(r"\s+", " ", str(projet or "")).strip().replace('"', "'")[:80]
+    f = v / rangement.TRANSCRIPTION
+    texte = f.read_text(encoding="utf-8")
+    m = re.match(r"^(---\r?\n)(.*?)(\r?\n---)", texte, re.S)
+    if not m:
+        raise ErreurVue("en-tête de la transcription illisible")
+    lignes = [l for l in m[2].splitlines() if not l.startswith("projet:")]
+    lignes.append(f"projet: {json.dumps(projet, ensure_ascii=False)}")
+    f.write_text(m[1] + "\n".join(lignes) + texte[m.end(2):], encoding="utf-8")
+    rangement.refaire_sommaire()
+    log.info("Projet de « %s » : %s (page Mes visios)", v.name, projet or "aucun")
+    return {"id": id_, "projet": projet}
+
+
+def renommer(id_, titre):
+    v = _dossier(id_)
+    from .transcription import _nettoyer
+    titre = _nettoyer(str(titre or ""))
+    if not titre.strip():
+        raise ErreurVue("titre vide")
+    prefixe = v.name.split(" - ", 1)[0]
+    nouveau = v.parent / f"{prefixe} - {titre}"
+    if nouveau == v:
+        return {"id": id_}
+    if nouveau.exists():
+        raise ErreurVue("une visio porte déjà ce titre à la même heure")
+    f = v / rangement.TRANSCRIPTION
+    texte = f.read_text(encoding="utf-8")
+    texte = re.sub(r"^# .*$", lambda _m: f"# {titre}", texte, count=1, flags=re.M)
+    f.write_text(texte, encoding="utf-8")
+    v.rename(nouveau)
+    rangement.refaire_sommaire()
+    log.info("Visio renommée : « %s » devient « %s » (page Mes visios)", v.name, nouveau.name)
+    return {"id": f"{v.parent.name}/{nouveau.name}"}
+
+
+def supprimer(id_):
+    v = _dossier(id_)
+    from . import systeme
+    systeme.corbeille(v)
+    rangement.refaire_sommaire()
+    log.info("Visio mise à la corbeille : %s (page Mes visios)", v.name)
+    return {"ok": True}
+
+
+# ----- serveur -----
+
+class _Requete(BaseHTTPRequestHandler):
+    serveur_vue = None  # la Vue, posée par Vue.demarrer
+
+    def log_message(self, *args):
+        pass  # pas de journal par requête
+
+    def _hote_ok(self):
+        vue = self.serveur_vue
+        return self.headers.get("Host", "") in (f"127.0.0.1:{vue.port}", f"localhost:{vue.port}")
+
+    def _autorise(self, params):
+        vue = self.serveur_vue
+        if not self._hote_ok():
+            return False
+        jeton = self.headers.get("X-Jeton") or params.get("j", [""])[0]
+        return secrets.compare_digest(jeton, vue.jeton)
+
+    def _json(self, donnees, code=200):
+        corps = json.dumps(donnees, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(corps)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(corps)
+
+    def _refus(self):
+        self._json({"erreur": "accès refusé : ouvre la page depuis le menu de l'icône"}, 403)
+
+    def _police(self, nom):
+        """Les polices du design system Hypervibe, embarquées (le navigateur ne passe pas le jeton à une police)."""
+        f = POLICES.get(nom)
+        if f is None or not f.is_file():
+            return self._json({"erreur": "inconnu"}, 404)
+        corps = f.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "font/woff2")
+        self.send_header("Content-Length", str(len(corps)))
+        self.send_header("Cache-Control", "max-age=86400")
+        self.end_headers()
+        self.wfile.write(corps)
+
+    def do_GET(self):
+        url = urllib.parse.urlparse(self.path)
+        params = urllib.parse.parse_qs(url.query)
+        if url.path.startswith("/polices/") and self._hote_ok():
+            return self._police(url.path.removeprefix("/polices/"))
+        if not self._autorise(params):
+            return self._refus()
+        try:
+            if url.path == "/":
+                icones = (PAGE.parent / "icones.json").read_text(encoding="utf-8")
+                corps = PAGE.read_text(encoding="utf-8").replace("/*ICONES*/{}", icones, 1).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(corps)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.end_headers()
+                self.wfile.write(corps)
+            elif url.path == "/api/visios":
+                self._json(liste())
+            elif url.path == "/api/visio":
+                self._json(visio(params.get("id", [""])[0]))
+            elif url.path == "/api/recherche":
+                self._json(recherche(params.get("q", [""])[0]))
+            elif url.path == "/api/bilan":
+                self._json(bilan(params.get("nom", [""])[0]))
+            elif url.path == "/audio":
+                self._audio(params.get("id", [""])[0])
+            else:
+                self._json({"erreur": "inconnu"}, 404)
+        except ErreurVue as e:
+            self._json({"erreur": str(e)}, e.code)
+        except ConnectionError:
+            pass  # le navigateur a abandonné la réponse (saut dans le son, page fermée) : normal
+        except Exception as e:
+            log.exception("Page Mes visios : erreur sur %s", url.path)
+            self._json({"erreur": str(e)[:200]}, 500)
+
+    def do_POST(self):
+        url = urllib.parse.urlparse(self.path)
+        if not self._autorise({}):  # jeton dans l'en-tête seulement : jamais par un formulaire d'un autre site
+            return self._refus()
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            donnees = json.loads(self.rfile.read(min(n, 100_000)) or b"{}")
+            if url.path == "/api/projet":
+                self._json(poser_projet(donnees.get("id"), donnees.get("projet")))
+            elif url.path == "/api/titre":
+                self._json(renommer(donnees.get("id"), donnees.get("titre")))
+            elif url.path == "/api/supprimer":
+                self._json(supprimer(donnees.get("id")))
+            else:
+                self._json({"erreur": "inconnu"}, 404)
+        except ErreurVue as e:
+            self._json({"erreur": str(e)}, e.code)
+        except Exception as e:
+            log.exception("Page Mes visios : erreur sur %s", url.path)
+            self._json({"erreur": str(e)[:200]}, 500)
+
+    def _audio(self, id_):
+        f = _audio(_dossier(id_))
+        if f is None:
+            raise ErreurVue("pas de son pour cette visio", 404)
+        taille = f.stat().st_size
+        debut, fin = 0, taille - 1
+        m = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range", ""))
+        partiel = bool(m and (m[1] or m[2]))
+        if partiel:
+            if m[1]:
+                debut = int(m[1])
+                fin = min(int(m[2]), taille - 1) if m[2] else taille - 1
+            else:
+                debut = max(0, taille - int(m[2]))
+            if debut > fin:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{taille}")
+                self.end_headers()
+                return
+        self.send_response(206 if partiel else 200)
+        self.send_header("Content-Type", TYPES_AUDIO.get(f.suffix, "application/octet-stream"))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(fin - debut + 1))
+        if partiel:
+            self.send_header("Content-Range", f"bytes {debut}-{fin}/{taille}")
+        self.end_headers()
+        with open(f, "rb") as fh:
+            fh.seek(debut)
+            reste = fin - debut + 1
+            while reste > 0:
+                bloc = fh.read(min(1 << 16, reste))
+                if not bloc:
+                    break
+                self.wfile.write(bloc)
+                reste -= len(bloc)
+
+
+class Vue:
+    def __init__(self, port=0, jeton=None):
+        self.jeton = jeton or secrets.token_urlsafe(24)
+        self.port_demande = port
+        self.port = None
+        self.serveur = None
+
+    def demarrer(self):
+        gestionnaire = type("Requete", (_Requete,), {"serveur_vue": self})
+        self.serveur = ThreadingHTTPServer(("127.0.0.1", self.port_demande), gestionnaire)
+        self.serveur.daemon_threads = True
+        self.port = self.serveur.server_address[1]
+        threading.Thread(target=self.serveur.serve_forever, daemon=True, name="page Mes visios").start()
+        return self
+
+    def adresse(self):
+        return f"http://127.0.0.1:{self.port}/?j={self.jeton}"
+
+    def ouvrir(self):
+        if self.serveur is None:
+            self.demarrer()
+        webbrowser.open(self.adresse())

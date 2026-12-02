@@ -22,9 +22,8 @@ from hypermic import config, transcription as t  # noqa: E402
 
 sortie = Path(sys.argv[1])
 config.SORTIE = sortie
-config.AUDIO = sortie / "audio"
 config.DEPOT = sortie / "A transcrire"
-for d in (config.AUDIO, config.DEPOT):
+for d in (config.DEPOT,):
     d.mkdir(parents=True, exist_ok=True)
 
 
@@ -85,4 +84,4 @@ for f in (f1, f2):
     for ligne in texte.splitlines():
         if ligne.startswith(("voix:", "reunion:", "fichier_origine:", "# ", "**")):
             print("   ", ligne[:130])
-    print("    original retiré :", not f.exists(), "| audio archivé :", any(config.AUDIO.glob("*")))
+    print("    original retiré :", not f.exists(), "| audio archivé :", any(md.parent.glob("audio.*")))

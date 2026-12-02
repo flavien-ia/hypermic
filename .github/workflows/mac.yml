@@ -13,6 +13,9 @@ on:
       - "mac/**"
       - "hypermic/**"
       - "pyproject.toml"
+      - "miseajour.py"
+      - "scripts/essai_maj.py"
+      - "scripts/essai_rangement.py"
       - "uv.lock"
       - ".github/workflows/mac.yml"
   workflow_dispatch:
@@ -65,6 +68,17 @@ jobs:
           print("tout se charge")
           EOF
 
+      - name: Place du rond dans la barre des menus (information seulement)
+        continue-on-error: true
+        timeout-minutes: 2
+        run: uv run python mac/essai_icone.py
+
+      - name: Mises à jour (installation, échec, paquet piégé)
+        run: uv run python scripts/essai_maj.py
+
+      - name: Rangement et sommaire
+        run: uv run python scripts/essai_rangement.py
+
       - name: Mélange et archivage audio (ffmpeg, sans ElevenLabs)
         run: |
           uv run python - <<'EOF'
@@ -79,8 +93,7 @@ jobs:
                   w.setnchannels(1); w.setsampwidth(2); w.setframerate(config.TAUX)
                   w.writeframes((np.sin(2 * np.pi * f * t) * 8000).astype("<i2").tobytes())
           mix = transcription._melanger(d)
-          config.AUDIO = d / "audio"; config.AUDIO.mkdir()
-          archive = transcription._archiver_audio(mix, "essai")
+          archive = transcription._archiver_audio(mix, d)
           print("mélange :", mix.stat().st_size, "octets ; archive :", archive.name, archive.stat().st_size, "octets")
           print("infos :", transcription._infos_fichier(archive))
           EOF

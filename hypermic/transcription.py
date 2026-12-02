@@ -27,7 +27,7 @@ import imageio_ffmpeg
 import numpy as np
 import requests
 
-from . import agenda, config
+from . import agenda, config, rangement
 
 # Cache la console de ffmpeg sous Windows ; l'option n'existe pas sur Mac (0 = aucune).
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -72,13 +72,14 @@ def _melanger(dossier, debut_utile=0.0):
     return mix
 
 
-def _archiver_audio(mix, base):
-    """Copie compressée (Opus, environ 11 Mo par heure) à côté des transcriptions."""
-    cible = config.AUDIO / f"{base}.opus"
+def _archiver_audio(mix, dossier):
+    """Copie compressée (Opus, environ 11 Mo par heure) dans le dossier de la visio."""
+    cible = dossier / "audio.opus"
     try:
         _ffmpeg("-i", str(mix), "-c:a", "libopus", "-b:a", "24k", "-application", "voip", str(cible))
     except ErreurTranscription:
-        cible = config.AUDIO / f"{base}.mp3"
+        cible.unlink(missing_ok=True)
+        cible = dossier / "audio.mp3"
         _ffmpeg("-i", str(mix), "-c:a", "libmp3lame", "-b:a", "32k", str(cible))
     return cible
 
@@ -245,12 +246,18 @@ def _yaml(v):
 
 
 def _ecrire(base, titre, debut, duree, application, reunion, participants, noms, resultat, mix, source=None):
-    """Écrit la transcription, l'audio compressé et la réponse brute.
+    """Écrit la transcription, l'audio compressé et la réponse brute dans un dossier de visio
+    (<mois>/<base>/, voir rangement.py), puis refait le sommaire.
 
-    Renvoie (chemin du Markdown, nombre de tours de parole).
+    Renvoie (chemin de transcription.md, nombre de tours de parole).
     """
     tours = _tours(resultat.get("words", []), noms)
-    audio = _archiver_audio(mix, base)
+    dossier = rangement.dossier_visio(debut, base)
+    try:
+        audio = _archiver_audio(mix, dossier)
+    except Exception:
+        shutil.rmtree(dossier, ignore_errors=True)
+        raise
     minutes = math.ceil(duree / 60)
     entete = [
         "---",
@@ -262,9 +269,10 @@ def _ecrire(base, titre, debut, duree, application, reunion, participants, noms,
         f"participants_agenda: {_yaml(participants)}",
         f"voix: {_yaml(sorted(set(noms.values())))}",
         f"langue: {_yaml(resultat.get('language_code'))}",
-        f"audio: {_yaml('audio/' + audio.name)}",
+        f"audio: {_yaml(audio.name)}",
         *([f"fichier_origine: {_yaml(source)}"] if source else []),
         f"modele: {MODELE}",
+        'projet: ""',
         "---",
         "",
         f"# {titre}",
@@ -279,16 +287,14 @@ def _ecrire(base, titre, debut, duree, application, reunion, participants, noms,
         "",
     ]
     corps = [f"**{t['nom']}** ({_horodatage(t['debut'])}) : {t['texte'].strip()}\n" for t in tours]
-    cible = config.SORTIE / f"{base}.md"
-    n = 2
-    while cible.exists():
-        cible = config.SORTIE / f"{base} ({n}).md"
-        n += 1
-    cible.write_text("\n".join(entete) + "\n".join(corps), encoding="utf-8")
     # La réponse brute (mots, temps, voix) permet de refaire l'attribution sans repayer.
-    brut = config.SORTIE / "brut"
-    brut.mkdir(exist_ok=True)
-    (brut / f"{cible.stem}.json").write_text(json.dumps(resultat, ensure_ascii=False), encoding="utf-8")
+    (dossier / rangement.BRUT).write_text(json.dumps(resultat, ensure_ascii=False), encoding="utf-8")
+    cible = dossier / rangement.TRANSCRIPTION
+    cible.write_text("\n".join(entete) + "\n".join(corps), encoding="utf-8")
+    try:
+        rangement.refaire_sommaire()
+    except Exception:
+        log.exception("Sommaire impossible à refaire")
     return cible, len(tours)
 
 
@@ -313,7 +319,7 @@ def traiter(dossier):
     noms = _nommer_voix(resultat.get("words", []), domine[int(coupe / FENETRE):], participants, separable)
     cible, nb = _ecrire(base, titre, debut, meta.get("duree", 0), meta.get("application"),
                         reunion, participants, noms, resultat, mix)
-    log.info("Transcription prête : %s (%d tours de parole, voix : %s)", cible.name, nb,
+    log.info("Transcription prête : %s (%d tours de parole, voix : %s)", cible.parent.name, nb,
              ", ".join(sorted(set(noms.values()))) or "aucune")
     shutil.rmtree(dossier, ignore_errors=True)
     return cible
@@ -374,8 +380,8 @@ def traiter_fichier(chemin):
         noms = _nommer_voix(resultat.get("words", []), None, participants, separable=False)
         cible, nb = _ecrire(base, titre, debut, duree, "Fichier déposé", reunion, participants,
                             noms, resultat, mix, source=chemin.name)
-    log.info("Transcription prête : %s (%d tours de parole, voix : %s)", cible.name, nb,
+    log.info("Transcription prête : %s (%d tours de parole, voix : %s)", cible.parent.name, nb,
              ", ".join(sorted(set(noms.values()))) or "aucune")
     chemin.unlink()
-    log.info("Fichier d'origine retiré du dossier de dépôt : %s (copie compressée dans audio/)", chemin.name)
+    log.info("Fichier d'origine retiré du dossier de dépôt : %s (copie compressée dans le dossier de la visio)", chemin.name)
     return cible

@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Mes visios · HyperMic</title>
+<style>
+  /* Le design system Hypervibe (C:/DEV/hypervibe/src/lib/design/tokens.ts), densité « app ».
+     Crème, pas de mode sombre ; ce qui flotte au-dessus de la page (menu, fenêtre, message) est en nuit. */
+  @font-face { font-family: "Archivo"; src: url("/polices/Archivo-latin.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+  @font-face { font-family: "Geist"; src: url("/polices/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: "Geist Mono"; src: url("/polices/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+  :root {
+    --fond: #FAF8F5; --surface: #FFFFFF; --creux: #EAE6DB; --texte: #1A1410; --gris: #635B53; --gris-nuit: #A39A90;
+    --bordure: rgba(26, 20, 16, 0.2); --bordure-forte: rgba(26, 20, 16, 0.5);
+    --nuit: #1A1410; --nuit-bordure: rgba(250, 248, 245, 0.2); --nuit-voile: rgba(250, 248, 245, 0.06);
+    --jaune: #FFE500; --corail: #FF6040; --turquoise: #00C896; --bleu: #4B7BFF; --violet: #8B5CF6; --rose: #FF4D6D;
+    --corail-encre: #C12000; --bleu-encre: #0B4CFF; --turquoise-encre: #007155;
+    --arc: linear-gradient(90deg, #FF6040 0% 20%, #FFE500 20% 40%, #00C896 40% 60%, #4B7BFF 60% 80%, #8B5CF6 80% 100%);
+    --courbe: cubic-bezier(0.22, 1, 0.36, 1);
+    --ombre-flottante: 0 24px 64px rgba(14, 11, 9, 0.35);
+    --titre: "Archivo", "Geist", system-ui, sans-serif; --sans: "Geist", system-ui, sans-serif; --mono: "Geist Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 400 15px/1.65 var(--sans); background: var(--fond); color: var(--texte); -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  a, button, [data-clic] { cursor: pointer; }
+  :where(a, button, input, [tabindex], [contenteditable]):focus-visible { outline: 2px solid var(--bleu-encre); outline-offset: 2px; }
+  input:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--corail), 0 0 0 2px var(--jaune), 0 0 0 3px var(--turquoise), 0 0 0 4px var(--bleu), 0 0 0 5px var(--violet); }
+  .etiquette { font-family: var(--titre); font-weight: 700; font-stretch: 125%; font-variation-settings: "wdth" 125; font-size: 12px; line-height: 1.3; letter-spacing: 0.06em; text-transform: uppercase; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  svg.ic { flex-shrink: 0; display: inline-block; vertical-align: -0.15em; }
+  .icone-cliquable:hover .icone-fond, .icone-cliquable:focus-visible .icone-fond { fill: url(#hv-icone-arc-en-ciel); opacity: 1; }
+
+  /* La bande arc-en-ciel : une par écran, en tête. */
+  .bande { height: 4px; background: var(--arc); }
+  .app { display: grid; grid-template-columns: 360px 1fr; height: calc(100vh - 4px); }
+
+  /* ── Colonne des visios ── */
+  .cote { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-right: 1px solid var(--bordure); }
+  .entete { padding: 24px 16px 16px; display: flex; flex-direction: column; gap: 16px; }
+  .marque { display: flex; align-items: baseline; gap: 8px; padding: 0 8px; }
+  .marque h1 { margin: 0; font: 900 24px/1.1 var(--titre); letter-spacing: -0.02em; }
+  .marque .total { margin-left: auto; color: var(--gris); font-size: 14px; }
+  .champ { position: relative; }
+  .champ svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--gris); pointer-events: none; }
+  .champ input { width: 100%; min-height: 40px; padding: 8px 12px 8px 40px; border: 1px solid var(--bordure-forte); border-radius: 8px; background: var(--fond); color: var(--texte); font: inherit; }
+  .champ input::placeholder { color: var(--gris); }
+  .filtres { display: flex; gap: 8px; }
+  .filtre { min-height: 32px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--bordure-forte); font-size: 14px; font-weight: 500; transition: background-color 150ms ease; }
+  .filtre:hover { background: var(--creux); }
+  .filtre[aria-pressed="true"] { background: var(--texte); border-color: var(--texte); color: var(--fond); }
+  .liste { flex: 1; overflow-y: auto; padding: 0 8px 32px; }
+  .groupe { position: sticky; top: 0; z-index: 1; background: var(--surface); padding: 16px 12px 8px; display: flex; align-items: center; gap: 8px; color: var(--gris); }
+  .groupe .nb { font-size: 13px; }
+  .groupe .bilan { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--texte); text-decoration: underline; text-decoration-color: var(--bordure-forte); text-underline-offset: 4px; }
+  .groupe .bilan:hover { text-decoration-color: var(--violet); text-decoration-thickness: 2px; }
+  .element { display: block; width: 100%; text-align: left; padding: 8px 12px; border-radius: 12px; transition: background-color 150ms ease; }
+  .element:hover { background: rgba(234, 230, 219, 0.5); }
+  .element[aria-current="true"] { background: var(--creux); }
+  .element .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .element .m { margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--gris); }
+  .element .extrait { margin-top: 4px; font-size: 13px; color: var(--gris); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pastille { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-family: var(--titre); font-weight: 700; font-size: 12px; letter-spacing: 0.03em; white-space: nowrap; }
+  .vide { padding: 32px 16px; color: var(--gris); text-align: center; }
+
+  /* ── Une visio ── */
+  .vue { overflow-y: auto; min-height: 0; }
+  .page { max-width: 880px; margin: 0 auto; padding: 32px 32px 96px; }
+  .surtitre { color: var(--gris); margin-bottom: 8px; }
+  .titre { margin: 0 0 8px -8px; padding: 0 8px; border-radius: 8px; font: 800 clamp(1.6rem, 3vw, 2.25rem)/1.1 var(--titre); letter-spacing: -0.02em; outline: none; }
+  .titre:hover { background: rgba(234, 230, 219, 0.5); }
+  .titre:focus { background: var(--surface); box-shadow: 0 0 0 1px var(--corail), 0 0 0 2px var(--jaune), 0 0 0 3px var(--turquoise), 0 0 0 4px var(--bleu), 0 0 0 5px var(--violet); }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--gris); font-size: 14px; }
+  .meta span { display: inline-flex; align-items: center; gap: 8px; }
+  .actions { position: relative; display: flex; align-items: center; gap: 8px; margin: 16px 0 32px; }
+  .bouton { position: relative; overflow: hidden; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .bouton.contour { border: 1px solid var(--texte); transition: color 0.3s ease, border-color 0.3s ease; }
+  .bouton.contour::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--arc); transform: translateX(-100%); transition: transform 0.4s ease; }
+  .bouton.contour:hover { border-color: transparent; color: var(--texte); }
+  .bouton.contour:hover::after { transform: translateX(0); }
+  .bouton.danger-discret { margin-left: auto; border: 1px solid var(--corail-encre); color: var(--corail-encre); transition: background-color 150ms ease; }
+  .bouton.danger-discret:hover { background: rgba(255, 96, 64, 0.15); }
+  .bouton.danger { background: var(--corail); color: var(--texte); }
+  .bouton.danger:hover { filter: brightness(1.08); }
+  .bouton.nuit { border: 1px solid var(--nuit-bordure); background: var(--nuit-voile); color: var(--fond); }
+  .bouton.nuit:hover { background: rgba(250, 248, 245, 0.12); }
+  .point { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  .lecteur { position: sticky; top: 0; z-index: 2; background: var(--fond); padding: 8px 0 16px; }
+  .lecteur audio { width: 100%; height: 40px; }
+  .onglets { display: flex; gap: 32px; border-bottom: 1px solid var(--bordure); margin-bottom: 32px; }
+  .onglets button { padding: 8px 0; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--gris); font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
+  .onglets button:hover { color: var(--texte); }
+  .onglets button[aria-selected="true"] { color: var(--texte); border-bottom-color: var(--texte); }
+  .tour { display: grid; grid-template-columns: 72px 1fr; gap: 16px; padding: 8px 12px; margin: 0 -12px; border-radius: 12px; transition: background-color 150ms ease; }
+  .tour:hover { background: rgba(234, 230, 219, 0.5); }
+  .tour.joue { background: var(--creux); }
+  .tour .h { align-self: start; padding-top: 2px; font-size: 13px; color: var(--gris); text-align: left; }
+  .tour .h:hover { color: var(--texte); text-decoration: underline; text-underline-offset: 4px; }
+  .tour .n { font: 800 14px/1.65 var(--titre); letter-spacing: -0.01em; margin-right: 4px; }
+  mark { background: rgba(255, 229, 0, 0.55); color: var(--texte); border-radius: 2px; padding: 0 1px; }
+  .document { max-width: 72ch; }
+  .document h1 { font: 800 24px/1.2 var(--titre); letter-spacing: -0.02em; margin: 0 0 16px; }
+  .document h2 { font: 800 20px/1.25 var(--titre); letter-spacing: -0.01em; margin: 32px 0 8px; }
+  .document h3 { font: 800 16px/1.3 var(--titre); margin: 16px 0 8px; }
+  .document p { margin: 0 0 16px; }
+  .document ul { margin: 0 0 16px; padding-left: 20px; }
+  .document li { margin: 4px 0; }
+  .document a { color: var(--texte); font-weight: 600; text-decoration: underline; text-decoration-color: var(--bordure-forte); text-underline-offset: 4px; }
+  .document a:hover { text-decoration-color: var(--violet); text-decoration-thickness: 2px; }
+  .encart { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border-radius: 12px; background: rgba(75, 123, 255, 0.15); max-width: 72ch; }
+  .encart .ic-wrap { color: var(--bleu-encre); margin-top: 2px; }
+  .encart p { margin: 0; }
+  .encart strong { color: var(--bleu-encre); }
+  .encart code { font-family: var(--mono); font-size: 14px; background: var(--surface); padding: 2px 8px; border-radius: 8px; }
+  .accueil { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 32px; color: var(--gris); text-align: center; }
+  .accueil .ic-wrap { color: var(--texte); }
+
+  /* ── Ce qui flotte : en nuit ── */
+  .menu { position: absolute; top: 48px; left: 0; z-index: 20; width: 300px; padding: 8px; border-radius: 12px; border: 1px solid var(--nuit-bordure); background: var(--nuit); color: var(--fond); box-shadow: var(--ombre-flottante); }
+  .menu input { width: 100%; min-height: 40px; margin-bottom: 8px; padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(250, 248, 245, 0.5); background: var(--nuit-voile); color: var(--fond); font: inherit; }
+  .menu input::placeholder { color: var(--gris-nuit); }
+  .menu button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 8px 12px; border-radius: 8px; text-align: left; font-size: 14px; }
+  .menu button:hover, .menu button:focus-visible { background: rgba(250, 248, 245, 0.1); }
+  .menu .sep { height: 1px; background: var(--nuit-bordure); margin: 8px 0; }
+  .menu .doux { color: var(--gris-nuit); }
+  .voile { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(26, 20, 16, 0.6); }
+  .fenetre { width: 420px; max-width: 100%; padding: 24px; border-radius: 20px; border: 1px solid var(--nuit-bordure); background: var(--nuit); color: var(--fond); box-shadow: var(--ombre-flottante); }
+  .fenetre h2 { margin: 0 0 8px; font: 800 20px/1.25 var(--titre); letter-spacing: -0.01em; }
+  .fenetre p { margin: 0 0 24px; color: var(--gris-nuit); }
+  .fenetre .boutons { display: flex; justify-content: flex-end; gap: 8px; }
+  .message { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); padding: 16px; border-radius: 20px; border: 1px solid var(--nuit-bordure); background: var(--nuit); color: var(--fond); box-shadow: var(--ombre-flottante); font-size: 14px; }
+
+  .retour { display: none; margin-bottom: 16px; }
+  @media (max-width: 767px) {
+    .app { grid-template-columns: 1fr; }
+    .app.lecture .cote { display: none; }
+    .app:not(.lecture) .vue { display: none; }
+    .page { padding: 16px 16px 64px; }
+    .retour { display: inline-flex; }
+    .filtre, .element, .tour .h { min-height: 44px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="hv-icone-arc-en-ciel" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#FF6040"/><stop offset=".25" stop-color="#FFE500"/><stop offset=".5" stop-color="#00C896"/><stop offset=".75" stop-color="#4B7BFF"/><stop offset="1" stop-color="#8B5CF6"/>
+  </linearGradient></defs></svg>
+<div class="bande" aria-hidden="true"></div>
+<div class="app" id="app">
+  <aside class="cote">
+    <div class="entete">
+      <div class="marque"><h1>Mes visios</h1><span class="total mono" id="total"></span></div>
+      <label class="champ"><span id="ic-recherche"></span>
+        <input id="recherche" type="search" placeholder="Titre, personne, mot prononcé…" autocomplete="off" aria-label="Chercher dans les visios"></label>
+      <div class="filtres" role="group" aria-label="Regrouper">
+        <button class="filtre" id="parMois" aria-pressed="true">Par mois</button>
+        <button class="filtre" id="parProjet" aria-pressed="false">Par projet</button>
+      </div>
+    </div>
+    <nav class="liste" id="liste" aria-label="Visios"></nav>
+  </aside>
+  <main class="vue" id="vue"></main>
+</div>
+
+<script>
+const J = new URLSearchParams(location.search).get("j") || "";
+const ICONES = /*ICONES*/{};
+const MOIS = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+const MOIS_COURT = ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
+// Les six teintes du design system : la vive (fonds, points) et l'encre (texte sur clair).
+const TEINTES = [
+  { vive: "#8B5CF6", encre: "#6F35F4" }, { vive: "#00C896", encre: "#007155" }, { vive: "#4B7BFF", encre: "#0B4CFF" },
+  { vive: "#FF4D6D", encre: "#C70024" }, { vive: "#FF6040", encre: "#C12000" }, { vive: "#FFE500", encre: "#1A1410" },
+];
+const etat = { visios: [], projets: [], bilans: [], vue: localStorage.getItem("hm-vue") || "mois", q: "", trouves: null, choix: null, detail: null, onglet: null };
+
+// ----- outils -----
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function teinte(nom) { let h = 0; for (const c of String(nom)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return TEINTES[h % TEINTES.length]; }
+function ic(nom, taille = 20, accent = null) {
+  const p = ICONES[nom]; if (!p) return "";
+  return `<svg class="ic" width="${taille}" height="${taille}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">`
+    + (p.fond ? `<path class="icone-fond" d="${p.fond}" fill="${accent || "currentColor"}" opacity="${accent ? 0.45 : 0.2}"/>` : "")
+    + `<path d="${p.trait}"/></svg>`;
+}
+function pastilleProjet(nom) {
+  const t = teinte(nom);
+  return `<span class="pastille" style="background:${t.vive}26;color:${t.encre}"><span class="point" style="background:${t.vive}"></span>${esc(nom)}</span>`;
+}
+function hms(t) { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); }
+function quand(v) {
+  if (!v.date) return "";
+  const [a, m, j] = v.date.split("-").map(Number);
+  return `${j} ${MOIS_COURT[m - 1]}` + (v.heure ? " · " + v.heure.replace(":", "h") : "");
+}
+function dateLongue(v) {
+  if (!v.date) return "";
+  const [a, m, j] = v.date.split("-").map(Number);
+  const jour = new Date(a, m - 1, j).toLocaleDateString("fr-FR", { weekday: "long" });
+  return `${jour} ${j} ${MOIS[m - 1]} ${a}` + (v.heure ? ", " + v.heure.replace(":", "h") : "");
+}
+function surligne(texte) {
+  const t = esc(texte); const mots = etat.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!mots.length) return t;
+  const re = new RegExp("(" + mots.map(m => esc(m).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+  return t.replace(re, "<mark>$1</mark>");
+}
+function message(texte, statut = "erreur") {
+  $(".message")?.remove();
+  const couleur = statut === "erreur" ? "#FF6040" : "#00C896";
+  const m = document.createElement("div"); m.className = "message"; m.setAttribute("role", statut === "erreur" ? "alert" : "status");
+  m.innerHTML = `<span style="color:var(--fond)">${ic(statut === "erreur" ? "erreur" : "succes", 24, couleur)}</span><span>${esc(texte)}</span>`;
+  document.body.appendChild(m); setTimeout(() => m.remove(), 4000);
+}
+async function api(chemin, corps) {
+  const r = await fetch(chemin + (chemin.includes("?") ? "&" : "?") + "j=" + encodeURIComponent(J), corps ? {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Jeton": J }, body: JSON.stringify(corps)
+  } : { headers: { "X-Jeton": J } });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.erreur || "erreur " + r.status);
+  return d;
+}
+function accueil(texte, icone = "presentation") {
+  $("#vue").innerHTML = `<div class="accueil"><span class="ic-wrap">${ic(icone, 40, "#8B5CF6")}</span><p>${esc(texte)}</p></div>`;
+}
+
+// ----- liste -----
+function correspond(v) {
+  const mots = etat.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!mots.length) return true;
+  if (etat.trouves && etat.trouves.has(v.id)) return true;
+  const meta = [v.titre, v.projet, v.application, ...v.participants, ...v.voix, quand(v)].join(" ").toLowerCase();
+  return mots.every(m => meta.includes(m));
+}
+function groupes(visios) {
+  const g = new Map();
+  if (etat.vue === "mois") {
+    for (const v of visios) { const k = v.id.split("/")[0]; if (!g.has(k)) g.set(k, []); g.get(k).push(v); }
+    return [...g].map(([k, vs]) => { const [a, m] = k.split("-"); return { nom: `${MOIS[+m - 1]} ${a}`, cle: k, vs, bilan: etat.bilans.find(b => b === `Mois - ${k}.md`) }; });
+  }
+  for (const v of visios) { const k = v.projet || ""; if (!g.has(k)) g.set(k, []); g.get(k).push(v); }
+  const liste = [...g].map(([k, vs]) => ({ nom: k || "Sans projet", cle: k, vs,
+    bilan: k && etat.bilans.filter(b => b.startsWith(`Projet - ${k} (`)).sort().pop() }));
+  return liste.sort((a, b) => (a.cle === "") - (b.cle === "") || b.vs[0].id.localeCompare(a.vs[0].id));
+}
+function dessinerListe() {
+  $("#parMois").setAttribute("aria-pressed", etat.vue === "mois");
+  $("#parProjet").setAttribute("aria-pressed", etat.vue === "projet");
+  const visios = etat.visios.filter(correspond);
+  $("#total").textContent = etat.visios.length ? `${etat.visios.length} visio${etat.visios.length > 1 ? "s" : ""}` : "";
+  const l = $("#liste");
+  if (!etat.visios.length) { l.innerHTML = `<div class="vide">Aucune visio pour l’instant.<br>Elles arrivent ici dès qu’un appel est transcrit.</div>`; return; }
+  if (!visios.length) { l.innerHTML = `<div class="vide">Rien ne correspond à « ${esc(etat.q)} ».</div>`; return; }
+  l.innerHTML = groupes(visios).map(g => `
+    <div class="groupe">${etat.vue === "projet" && g.cle ? `<span class="point" style="background:${teinte(g.cle).vive}"></span>` : ""}<span class="etiquette">${esc(g.nom)}</span><span class="nb mono">${g.vs.length}</span>
+      ${g.bilan ? `<button class="bilan icone-cliquable" data-bilan="${esc(g.bilan)}">${ic("carnet", 16)}Bilan</button>` : ""}</div>
+    ${g.vs.map(v => {
+      const passages = etat.trouves && etat.trouves.get(v.id);
+      return `<button class="element" data-id="${esc(v.id)}" aria-current="${v.id === etat.choix}">
+        <div class="t">${surligne(v.titre)}</div>
+        <div class="m"><span>${esc(quand(v))}${v.duree ? ` · <span class="mono">${v.duree}</span> min` : ""}</span>
+          ${v.compte_rendu ? `<span class="pastille" style="background:#00C89626;color:#007155">${ic("coche", 12)}CR</span>` : ""}
+          ${v.projet && etat.vue === "mois" ? pastilleProjet(v.projet) : ""}</div>
+        ${passages && passages.length ? `<div class="extrait">${surligne(passages[0].texte)}</div>` : ""}
+      </button>`; }).join("")}`).join("");
+}
+
+// ----- une visio -----
+async function ouvrir(id, { garderOnglet } = {}) {
+  etat.choix = id; location.hash = encodeURIComponent(id); dessinerListe();
+  $("#app").classList.add("lecture");
+  try {
+    const d = await api("/api/visio?id=" + encodeURIComponent(id));
+    if (etat.choix !== id) return;
+    etat.detail = d;
+    if (!garderOnglet) etat.onglet = d.compte_rendu_texte ? "cr" : "texte";
+    dessinerVisio();
+  } catch (e) { accueil(e.message, "erreur"); }
+}
+function dessinerVisio() {
+  const d = etat.detail;
+  const avec = d.participants.length ? d.participants.join(", ") : [...new Set(d.tours.map(t => t.nom))].join(", ");
+  $("#vue").innerHTML = `<div class="page">
+    <button class="bouton contour retour" id="retour">${ic("precedent", 16)}Mes visios</button>
+    <div class="surtitre etiquette">${esc(d.application || "Visio")}</div>
+    <h2 class="titre" id="titre" contenteditable="plaintext-only" spellcheck="false" title="Cliquer pour renommer">${esc(d.titre)}</h2>
+    <div class="meta">
+      <span>${ic("calendrier", 16)}${esc(dateLongue(d))}</span>
+      ${d.duree ? `<span>${ic("horloge", 16)}<span class="mono">${d.duree}</span> min</span>` : ""}
+      ${avec ? `<span>${ic("groupe", 16)}${esc(avec)}</span>` : ""}
+    </div>
+    <div class="actions">
+      <button class="bouton contour" id="projet" aria-haspopup="menu">${d.projet ? `<span class="point" style="background:${teinte(d.projet).vive}"></span>${esc(d.projet)}` : "Choisir un projet"}${ic("bas", 16)}</button>
+      <button class="bouton danger-discret" id="supprimer">${ic("supprimer", 16)}Supprimer</button>
+    </div>
+    ${d.audio ? `<div class="lecteur"><audio id="audio" controls preload="metadata" src="/audio?id=${encodeURIComponent(d.id)}&j=${encodeURIComponent(J)}"></audio></div>` : ""}
+    <div class="onglets" role="tablist">
+      <button role="tab" data-onglet="cr" aria-selected="${etat.onglet === "cr"}">${ic("carnet", 16)}Compte rendu</button>
+      <button role="tab" data-onglet="texte" aria-selected="${etat.onglet === "texte"}">${ic("document", 16)}Transcription</button>
+    </div>
+    <div id="contenu">${etat.onglet === "cr" ? compteRendu(d) : transcription(d)}</div>
+  </div>`;
+  const a = $("#audio");
+  if (a) a.addEventListener("timeupdate", () => suivre(a.currentTime));
+}
+function compteRendu(d) {
+  if (d.compte_rendu_texte) return `<div class="document">${markdown(d.compte_rendu_texte, d.id)}</div>`;
+  return `<div class="encart"><span class="ic-wrap">${ic("info", 20)}</span><div>
+    <p><strong>Pas encore de compte rendu pour cette visio.</strong></p>
+    <p>Dans Claude Code, tape <code>/hypermic</code> puis choisis « Le compte rendu d’une visio ».</p></div></div>`;
+}
+function transcription(d) {
+  if (!d.tours.length) return `<div class="encart"><span class="ic-wrap">${ic("info", 20)}</span><p>Transcription vide.</p></div>`;
+  return d.tours.map((t, i) => `<div class="tour" data-t="${t.t}">
+    <button class="h mono" data-saut="${t.t}" title="Écouter à partir d’ici">${hms(t.t)}</button>
+    <div><span class="n" style="color:${teinte(t.nom).encre}">${esc(t.nom)}</span>${surligne(t.texte)}</div></div>`).join("");
+}
+let tourJoue = null;
+function suivre(temps) {
+  const tours = document.querySelectorAll(".tour"); let courant = null;
+  for (const t of tours) { if (+t.dataset.t <= temps + 0.3) courant = t; else break; }
+  if (courant !== tourJoue) { tourJoue?.classList.remove("joue"); courant?.classList.add("joue"); tourJoue = courant; }
+}
+function markdown(texte, id) {
+  const enLigne = s => esc(s)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\[([^\]]+)\]\(&lt;([^)]*?)&gt;\)|\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t1, l1, t2, l2) => {
+      const t = t1 || t2, lien = (l1 || l2).replace(/&amp;/g, "&");
+      const m = lien.match(/(\d{4}-\d{2}\/[^/]+)\/(transcription|compte-rendu)\.md$/);
+      return m ? `<a href="#" data-lien="${esc(m[1])}">${t}</a>` : t;
+    });
+  let html = "", liste = false;
+  for (const ligne of texte.replace(/^---[\s\S]*?\n---\n/, "").split(/\r?\n/)) {
+    const h = ligne.match(/^(#{1,3})\s+(.*)$/), li = ligne.match(/^\s*[-*]\s+(.*)$/);
+    if (!li && liste) { html += "</ul>"; liste = false; }
+    if (h) html += `<h${h[1].length}>${enLigne(h[2])}</h${h[1].length}>`;
+    else if (li) { if (!liste) { html += "<ul>"; liste = true; } html += `<li>${enLigne(li[1])}</li>`; }
+    else if (ligne.trim()) html += `<p>${enLigne(ligne)}</p>`;
+  }
+  return html + (liste ? "</ul>" : "");
+}
+async function ouvrirBilan(nom) {
+  etat.choix = null; dessinerListe(); $("#app").classList.add("lecture");
+  try {
+    const d = await api("/api/bilan?nom=" + encodeURIComponent(nom));
+    $("#vue").innerHTML = `<div class="page"><button class="bouton contour retour" id="retour">${ic("precedent", 16)}Mes visios</button>
+      <div class="surtitre etiquette">${nom.startsWith("Projet") ? "Point sur un projet" : "Bilan du mois"}</div>
+      <div class="document">${markdown(d.texte)}</div></div>`;
+  } catch (e) { message(e.message); }
+}
+
+// ----- projet, titre, suppression -----
+function menuProjet() {
+  fermerMenu();
+  const d = etat.detail, m = document.createElement("div"); m.className = "menu"; m.id = "menu"; m.setAttribute("role", "menu");
+  m.innerHTML = `<input id="nouveau" placeholder="Chercher ou créer un projet" autocomplete="off" aria-label="Projet"><div id="choix"></div>`;
+  $(".actions").appendChild(m);
+  const dessiner = () => {
+    const q = $("#nouveau").value.trim(), ql = q.toLowerCase();
+    const p = etat.projets.filter(x => x.toLowerCase().includes(ql));
+    $("#choix").innerHTML = p.map(x => `<button role="menuitem" data-projet="${esc(x)}"><span class="point" style="background:${teinte(x).vive}"></span>${esc(x)}${x === d.projet ? `<span style="margin-left:auto">${ic("coche", 16)}</span>` : ""}</button>`).join("")
+      + (q && !etat.projets.some(x => x.toLowerCase() === ql) ? `<button role="menuitem" data-projet="${esc(q)}">${ic("etincelle", 16, "#FFE500")}Créer « ${esc(q)} »</button>` : "")
+      + (!p.length && !q ? `<p class="doux" style="margin:4px 12px 8px;font-size:14px">Aucun projet pour l’instant : tape un nom pour le créer.</p>` : "")
+      + (d.projet ? `<div class="sep"></div><button role="menuitem" class="doux" data-projet="">${ic("fermer", 16)}Retirer du projet</button>` : "");
+  };
+  dessiner(); $("#nouveau").focus();
+  $("#nouveau").addEventListener("input", dessiner);
+  $("#nouveau").addEventListener("keydown", e => {
+    if (e.key === "Enter") { const b = $("#choix button"); if (b) poserProjet(b.dataset.projet); }
+    if (e.key === "Escape") fermerMenu();
+  });
+}
+function fermerMenu() { $("#menu")?.remove(); }
+async function poserProjet(projet) {
+  fermerMenu();
+  const d = etat.detail, avant = d.projet, v = etat.visios.find(x => x.id === d.id);
+  const recalculer = () => { etat.projets = [...new Set(etat.visios.map(x => x.projet).filter(Boolean))].sort((a, b) => a.localeCompare(b)); };
+  d.projet = projet; if (v) v.projet = projet; recalculer();
+  dessinerVisio(); dessinerListe();
+  try { await api("/api/projet", { id: d.id, projet }); }
+  catch (e) { d.projet = avant; if (v) v.projet = avant; recalculer(); dessinerVisio(); dessinerListe(); message("Projet non enregistré : " + e.message); }
+}
+async function renommer(el) {
+  const d = etat.detail, titre = el.textContent.trim();
+  if (!titre || titre === d.titre) { el.textContent = d.titre; return; }
+  const v = etat.visios.find(x => x.id === d.id), avant = d.titre;
+  d.titre = titre; if (v) v.titre = titre; dessinerListe();
+  try {
+    const r = await api("/api/titre", { id: d.id, titre });
+    if (v) v.id = r.id; d.id = r.id; etat.choix = r.id; location.hash = encodeURIComponent(r.id); dessinerListe();
+  } catch (e) { d.titre = avant; if (v) v.titre = avant; el.textContent = avant; dessinerListe(); message("Titre non enregistré : " + e.message); }
+}
+function confirmerSuppression() {
+  const d = etat.detail, voile = document.createElement("div"); voile.className = "voile";
+  voile.innerHTML = `<div class="fenetre" role="dialog" aria-modal="true" aria-labelledby="titre-fenetre"><h2 id="titre-fenetre">Supprimer cette visio ?</h2>
+    <p>« ${esc(d.titre)} » part à la corbeille de l’ordinateur, avec sa transcription, son son et son compte rendu. Tu pourras l’en sortir.</p>
+    <div class="boutons"><button class="bouton nuit" id="annuler">Garder la visio</button><button class="bouton danger" id="confirmer">${ic("supprimer", 16)}Mettre à la corbeille</button></div></div>`;
+  document.body.appendChild(voile); $("#annuler").focus();
+  const fermer = () => voile.remove();
+  $("#annuler").onclick = fermer;
+  voile.addEventListener("click", e => { if (e.target === voile) fermer(); });
+  voile.addEventListener("keydown", e => { if (e.key === "Escape") fermer(); });
+  $("#confirmer").onclick = async () => {
+    fermer();
+    const i = etat.visios.findIndex(x => x.id === d.id), retire = etat.visios.splice(i, 1);
+    etat.choix = null; etat.detail = null; history.replaceState(null, "", location.pathname + location.search);
+    accueil("Visio mise à la corbeille.", "supprimer"); dessinerListe();
+    try { await api("/api/supprimer", { id: d.id }); }
+    catch (e) { etat.visios.splice(i, 0, ...retire); dessinerListe(); message("Suppression impossible : " + e.message); }
+  };
+}
+
+// ----- recherche -----
+let minuterie = null;
+$("#recherche").addEventListener("input", e => {
+  etat.q = e.target.value; etat.trouves = null; dessinerListe();
+  clearTimeout(minuterie);
+  if (etat.q.trim().length < 2) return;
+  const q = etat.q;
+  minuterie = setTimeout(async () => {
+    try {
+      const r = await api("/api/recherche?q=" + encodeURIComponent(q));
+      if (q !== etat.q) return;
+      etat.trouves = new Map(r.resultats.map(x => [x.id, x.passages])); dessinerListe();
+      if (etat.detail && etat.onglet === "texte") dessinerVisio();
+    } catch (e) { /* la recherche dans le texte est un plus : le filtre sur les titres reste */ }
+  }, 250);
+});
+
+// ----- clics et clavier -----
+document.addEventListener("click", e => {
+  const c = s => e.target.closest(s);
+  if (c("#parMois")) { etat.vue = "mois"; localStorage.setItem("hm-vue", "mois"); dessinerListe(); }
+  else if (c("#parProjet")) { etat.vue = "projet"; localStorage.setItem("hm-vue", "projet"); dessinerListe(); }
+  else if (c("[data-bilan]")) ouvrirBilan(c("[data-bilan]").dataset.bilan);
+  else if (c(".element")) ouvrir(c(".element").dataset.id);
+  else if (c("[data-onglet]")) { etat.onglet = c("[data-onglet]").dataset.onglet; dessinerVisio(); }
+  else if (c("[data-saut]")) { const a = $("#audio"); if (a) { a.currentTime = +c("[data-saut]").dataset.saut; a.play().catch(() => {}); } }
+  else if (c("[data-lien]")) { e.preventDefault(); ouvrir(c("[data-lien]").dataset.lien); }
+  else if (c("#projet")) { $("#menu") ? fermerMenu() : menuProjet(); }
+  else if (c("[data-projet]")) poserProjet(c("[data-projet]").dataset.projet);
+  else if (c("#supprimer")) confirmerSuppression();
+  else if (c("#retour")) { $("#app").classList.remove("lecture"); }
+  else if (!c("#menu")) fermerMenu();
+});
+document.addEventListener("keydown", e => {
+  if (e.target.id === "titre" && e.key === "Enter") { e.preventDefault(); renommer(e.target); e.target.blur(); }
+  if (e.target.id === "titre" && e.key === "Escape") { e.target.textContent = etat.detail.titre; e.target.blur(); }
+  if (e.key === "/" && !["INPUT", "TEXTAREA"].includes(e.target.tagName) && !e.target.isContentEditable) { e.preventDefault(); $("#recherche").focus(); }
+});
+document.addEventListener("focusout", e => { if (e.target.id === "titre") renommer(e.target); });
+
+// ----- démarrage, et mise à jour quand on revient sur la page -----
+$("#ic-recherche").innerHTML = ic("rechercher", 16);
+async function charger() {
+  try {
+    const d = await api("/api/visios");
+    etat.visios = d.visios.sort((a, b) => b.id.localeCompare(a.id)); etat.projets = d.projets; etat.bilans = d.bilans;
+    document.title = `Mes visios · ${d.outil}`;
+    dessinerListe();
+    if (!etat.detail) accueil(etat.visios.length ? "Choisis une visio à gauche." : "Tes visios apparaîtront ici après ton prochain appel.");
+  } catch (e) { $("#liste").innerHTML = `<div class="vide">${esc(e.message)}</div>`; }
+}
+charger().then(() => { const id = decodeURIComponent(location.hash.slice(1)); if (id && etat.visios.some(v => v.id === id)) ouvrir(id); });
+window.addEventListener("focus", charger);
+</script>
+</body>
+</html>

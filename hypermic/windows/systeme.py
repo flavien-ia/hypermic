@@ -23,6 +23,42 @@ def preparer_icone():
     pass
 
 
+def corbeille(chemin):
+    """Envoie un fichier ou un dossier à la Corbeille de Windows (récupérable)."""
+    from win32com.shell import shell, shellcon
+    drapeaux = shellcon.FOF_ALLOWUNDO | shellcon.FOF_NOCONFIRMATION | shellcon.FOF_SILENT | shellcon.FOF_NOERRORUI
+    code, abandon = shell.SHFileOperation((0, shellcon.FO_DELETE, str(chemin), None, drapeaux, None, None))
+    if code or abandon:
+        raise OSError(f"mise à la corbeille impossible (code {code})")
+
+
+def avant_icone():
+    pass
+
+
+def apres_icone(icone):
+    pass
+
+
+def relancer_apres_maj():
+    """Lance la nouvelle instance, qui attend la fin de celle-ci pour installer la mise à jour.
+
+    Détachée de tout : ni console, ni lien avec la tâche planifiée qui a lancé l'outil."""
+    import subprocess
+    import sys
+    from .. import config
+    commande = [sys.executable, str(config.RACINE / "hypermic.pyw"), "--apres-maj", str(os.getpid())]
+    base = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    for drapeaux in (base | subprocess.CREATE_BREAKAWAY_FROM_JOB, base):
+        try:
+            subprocess.Popen(commande, cwd=config.RACINE, creationflags=drapeaux, close_fds=True)
+            return 0
+        except OSError:
+            log.debug("Lancement détaché impossible avec ces drapeaux", exc_info=True)
+    log.error("Relance après mise à jour impossible : la veille relancera l'outil dans 10 min au plus")
+    return 0
+
+
 def sur_le_fil_principal(fonction):
     """pystray sous Windows accepte les mises à jour depuis n'importe quel fil."""
     fonction()

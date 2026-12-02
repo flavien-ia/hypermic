@@ -33,7 +33,6 @@ SORTIE = Path(os.path.expandvars(os.path.expanduser(
 # Prénom de la personne qui utilise l'outil, donné à la voix de son micro.
 # config.json, {"nom": "Prénom"}.
 NOM = _reglages().get("nom") or "Moi"
-AUDIO = SORTIE / "audio"
 # Boîte de dépôt : on y met un enregistrement fait ailleurs (dictaphone du téléphone),
 # l'outil le transcrit tout seul puis le retire.
 DEPOT = SORTIE / "A transcrire"
@@ -198,5 +197,5 @@ def exclusions():
 
 
 def creer_dossiers():
-    for d in (SORTIE, AUDIO, DEPOT, FILE):
+    for d in (SORTIE, DEPOT, FILE):
         d.mkdir(parents=True, exist_ok=True)
