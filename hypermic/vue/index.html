@@ -205,6 +205,9 @@ const TEINTES = [
   { vive: "#8B5CF6", encre: "#6F35F4" }, { vive: "#00C896", encre: "#007155" }, { vive: "#4B7BFF", encre: "#0B4CFF" },
   { vive: "#FF4D6D", encre: "#C70024" }, { vive: "#FF6040", encre: "#C12000" }, { vive: "#FFE500", encre: "#1A1410" },
 ];
+// Les noms des voix dans une transcription : dix encres bien distinctes, lisibles (contraste 4,5 au moins)
+// sur le fond crème comme sur le fond du passage en cours d'écoute.
+const VOIX = ["#6F35F4", "#007155", "#0B4CFF", "#C70024", "#A84200", "#7A6400", "#006C8F", "#A3159E", "#7A4A2A", "#1A1410"];
 const etat = { visios: [], projets: [], bilans: [], vue: localStorage.getItem("hm-vue") || "mois", q: "", trouves: null, choix: null, detail: null, onglet: null, page: null, vocabulaire: null };
 
 // ----- outils -----
@@ -371,9 +374,13 @@ function compteRendu(d) {
 }
 function transcription(d) {
   if (!d.tours.length) return `<div class="encart"><span class="ic-wrap">${ic("info", 20)}</span><p>Transcription vide.</p></div>`;
+  // Une couleur par voix, dans l'ordre où les voix parlent pour la première fois : deux voix n'ont jamais
+  // la même tant qu'il y en a dix au plus, et une voix renommée garde la sienne.
+  const ordre = [...new Set(d.tours.map(t => t.nom))];
+  const couleur = nom => VOIX[ordre.indexOf(nom) % VOIX.length];
   return d.tours.map((t, i) => `<div class="tour" data-t="${t.t}">
     <button class="h mono" data-saut="${t.t}" title="Écouter à partir d’ici">${hms(t.t)}</button>
-    <div><button class="n" data-voix="${esc(t.nom)}" style="color:${teinte(t.nom).encre}" title="Renommer cette voix dans toute la transcription">${esc(t.nom)}</button>${surligne(t.texte)}</div></div>`).join("");
+    <div><button class="n" data-voix="${esc(t.nom)}" style="color:${couleur(t.nom)}" title="Renommer cette voix dans toute la transcription">${esc(t.nom)}</button>${surligne(t.texte)}</div></div>`).join("");
 }
 // Un clic sur un nom : il devient un champ. Entrée ou clic ailleurs valide, Échap annule.
 function saisirVoix(bouton) {
