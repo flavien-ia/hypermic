@@ -9,13 +9,11 @@ import uuid
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 
-import numpy as np
 import pystray
-from PIL import Image, ImageDraw
 
 import miseajour
 
-from . import agenda, avertissement, config, micro, rangement, sessions_audio, systeme, transcription, vigie
+from . import agenda, avertissement, config, dessin, micro, rangement, sessions_audio, systeme, transcription, vigie
 from .vue import Vue
 from .enregistreur import Enregistrement
 
@@ -29,48 +27,22 @@ def _duree(s):
     return f"{s // 60} min {s % 60:02d} s" if s >= 60 else f"{s} s"
 
 
-COULEURS = {"veille": (140, 140, 140), "pause": (90, 90, 90), "enregistre": (220, 40, 40), "transcrit": (240, 150, 20)}
+# Le rond près de l'horloge : le logo (cinq barres sur un rond nuit, hypermic/dessin.py), gris
+# et immobile au repos, animé pendant un enregistrement (égaliseur) et une transcription (vague).
+# Images calculées une fois, au premier besoin.
+_animations = {}
 
 
-def _icone(etat):
-    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.ellipse((6, 6, 58, 58), fill=COULEURS[etat] + (255,))
-    d.ellipse((22, 22, 42, 42), fill=(255, 255, 255, 255))
-    return img
-
-
-# Pendant un enregistrement : un disque arc-en-ciel qui tourne lentement, le rond
-# blanc au centre. Images calculées une fois (disque lissé, dessiné en 4 fois plus grand).
-ARC_EN_CIEL_IMAGES = 36
-ARC_EN_CIEL_PAS = 0.12          # s entre deux images : un tour en 4,3 s environ
-_arc_en_ciel = []
-
-
-def _images_arc_en_ciel():
-    if _arc_en_ciel:
-        return _arc_en_ciel
-    n = 256
-    y, x = np.mgrid[0:n, 0:n] + 0.5
-    dx, dy = x - n / 2, y - n / 2
-    rayon = np.hypot(dx, dy) / n * 64          # en pixels de l'icône 64 x 64
-    angle = (np.arctan2(dy, dx) / (2 * np.pi)) % 1.0
-    disque = (rayon <= 26).astype(np.float32)
-    centre = rayon <= 10
-    for k in range(ARC_EN_CIEL_IMAGES):
-        h6 = ((angle + k / ARC_EN_CIEL_IMAGES) % 1.0) * 6
-        i = np.floor(h6).astype(int) % 6
-        f = h6 - np.floor(h6)
-        sat = 0.8
-        bas, desc, mont = 1 - sat, 1 - sat * f, 1 - sat * (1 - f)
-        rouge = np.choose(i, [1, desc, bas, bas, mont, 1])
-        vert = np.choose(i, [mont, 1, 1, desc, bas, bas])
-        bleu = np.choose(i, [bas, bas, mont, 1, 1, desc])
-        rgb = np.stack([rouge, vert, bleu], axis=-1)
-        rgb[centre] = 1.0
-        rgba = np.dstack([rgb, disque]) * 255
-        _arc_en_ciel.append(Image.fromarray(rgba.astype(np.uint8), "RGBA").resize((64, 64), Image.LANCZOS))
-    return _arc_en_ciel
+def _images(etat):
+    """Les images de l'état : une seule au repos, une boucle pour « enregistre » et « transcrit »."""
+    if etat not in _animations:
+        if etat == "enregistre":
+            _animations[etat] = dessin.images_enregistrement()
+        elif etat == "transcrit":
+            _animations[etat] = dessin.images_transcription()
+        else:
+            _animations[etat] = [dessin.image_repos(etat)]
+    return _animations[etat]
 
 
 class App:
@@ -96,7 +68,7 @@ class App:
         self.agenda_lu = 0.0
         self.traites = set()
         self.question_ouverte = False
-        self.image_arc_en_ciel = 0
+        self.image_animation = 0
         self.fin_reunion = None     # enregistrement lancé pour une réunion de l'agenda
         self.son_distant = None     # s, premier son entendu de la visio pendant l'enregistrement
         self.prolonge = False       # passé 4 h, on continue tant que quelqu'un parle
@@ -108,7 +80,7 @@ class App:
         self.code_sortie = 0        # Mac : CODE_RELANCE pour que le LaunchAgent relance l'outil
         self.vue = Vue()
         systeme.avant_icone()
-        self.icone = pystray.Icon(config.IDENT, _icone("veille"), f"{config.NOM_OUTIL} : en veille", self._menu())
+        self.icone = pystray.Icon(config.IDENT, _images("veille")[0], f"{config.NOM_OUTIL} : en veille", self._menu())
 
     # ----- menu -----
 
@@ -146,17 +118,27 @@ class App:
             return f"{attente} transcription(s) en attente"
         return "En veille" if self.auto else "Démarrage automatique désactivé"
 
+    def _etat_icone(self):
+        if self.enr:
+            return "enregistre"
+        if self.transcriptions:
+            return "transcrit"
+        return "veille" if self.auto else "pause"
+
     def _animer(self):
-        """Fait tourner l'arc-en-ciel de l'icône pendant un enregistrement."""
-        _images_arc_en_ciel()
+        """Anime le rond pendant un enregistrement (égaliseur) et une transcription (vague)."""
+        _images("enregistre"), _images("transcrit")
         while True:
-            time.sleep(ARC_EN_CIEL_PAS)
-            if not self.enr:
+            time.sleep(dessin.PAS_ANIMATION)
+            etat = self._etat_icone()
+            if etat not in ("enregistre", "transcrit"):
                 continue
-            self.image_arc_en_ciel += 1
-            image = _arc_en_ciel[self.image_arc_en_ciel % len(_arc_en_ciel)]
+            self.image_animation += 1
+            images = _images(etat)
+            image = images[self.image_animation % len(images)]
             try:
-                systeme.sur_le_fil_principal(lambda image=image: self.enr and setattr(self.icone, "icon", image))
+                systeme.sur_le_fil_principal(
+                    lambda etat=etat, image=image: self._etat_icone() == etat and setattr(self.icone, "icon", image))
             except Exception:
                 log.debug("Animation de l'icône impossible", exc_info=True)
 
@@ -165,17 +147,8 @@ class App:
         systeme.sur_le_fil_principal(self._rafraichir_icone)
 
     def _rafraichir_icone(self):
-        if self.enr:
-            etat = "enregistre"
-        elif self.transcriptions:
-            etat = "transcrit"
-        else:
-            etat = "veille" if self.auto else "pause"
-        if etat == "enregistre":
-            images = _images_arc_en_ciel()
-            self.icone.icon = images[self.image_arc_en_ciel % len(images)]
-        else:
-            self.icone.icon = _icone(etat)
+        images = _images(self._etat_icone())
+        self.icone.icon = images[self.image_animation % len(images)]
         self.icone.title = f"{config.NOM_OUTIL} : {self._statut()}"[:127]
         self.icone.update_menu()
 
