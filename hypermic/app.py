@@ -631,8 +631,8 @@ class App:
 
     def _preparer_dossier(self):
         """Au démarrage : anciennes transcriptions rangées, emplacements notés pour les skills,
-        skills de HyperMic installées dans Claude Code."""
-        for etape in (rangement.migrer, rangement.noter_emplacements, installer_skills):
+        skills de HyperMic installées dans Claude Code, lanceur posé (menu Démarrer, Applications)."""
+        for etape in (rangement.migrer, rangement.noter_emplacements, installer_skills, systeme.poser_lanceur):
             try:
                 etape()
             except Exception:

@@ -74,6 +74,24 @@ jobs:
         timeout-minutes: 2
         run: uv run python mac/essai_icone.py
 
+      - name: Lanceur dans Applications (Spotlight, Launchpad)
+        run: |
+          export HOME="$(mktemp -d)"
+          uv run python - <<'EOF'
+          import plistlib, subprocess
+          from pathlib import Path
+          from hypermic import systeme
+          systeme.poser_lanceur()
+          app = Path.home() / "Applications" / "HyperMic.app"
+          info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+          assert info["CFBundleName"] == "HyperMic" and info["RVLanceur"] == systeme.VERSION_LANCEUR, info
+          subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
+          avant = (app / "Contents" / "Info.plist").stat().st_mtime_ns
+          systeme.poser_lanceur()  # déjà là, à jour : rien n'est refait
+          assert (app / "Contents" / "Info.plist").stat().st_mtime_ns == avant
+          print("lanceur posé, signé, pas refait inutilement")
+          EOF
+
       - name: Mises à jour (installation, échec, paquet piégé)
         run: uv run python scripts/essai_maj.py
 

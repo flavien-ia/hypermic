@@ -28,7 +28,8 @@ DOMAINE="gui/$(id -u)"
 desinstaller() {
   launchctl bootout "$DOMAINE/$ETIQUETTE" 2>/dev/null || true
   rm -f "$AGENT"
-  echo "Lancement automatique retiré. L'application reste dans $APP."
+  rm -rf "$HOME/Applications/HyperMic.app"   # le lanceur, posé par l'outil à son démarrage
+  echo "Lancement automatique et lanceur retirés. L'application reste dans $APP."
 }
 
 construire() {

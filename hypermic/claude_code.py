@@ -47,12 +47,7 @@ def choix():
 
 def poser_choix(valeur):
     """Écrit le choix dans config.json, sans toucher au reste."""
-    f = config.RACINE / "config.json"
-    reglages = config._reglages()
-    reglages[CLE] = bool(valeur)
-    tmp = f.with_suffix(".tmp")
-    tmp.write_text(json.dumps(reglages, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, f)
+    config.ecrire_reglage(CLE, bool(valeur))
     log.info("Classement par Claude Code : %s", "activé" if valeur else "refusé")
 
 

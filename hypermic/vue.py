@@ -15,6 +15,9 @@ Ce qu'il sert :
   POST /api/projet             {id, projet} : le projet de la visio (champ de l'en-tête)
   POST /api/titre              {id, titre} : renomme la visio (dossier et titre du texte)
   POST /api/supprimer          {id} : la visio part à la corbeille du système
+  POST /api/voix               {id, ancien, nouveau} : renomme une voix dans toute la transcription
+  GET  /api/vocabulaire        les termes envoyés à la transcription (ceux de la machine, ceux d'office)
+  POST /api/vocabulaire        {termes} : remplace les termes de la machine (config.json)
   POST /api/claude             {active} : accepter ou refuser le classement par Claude Code
 
 Un identifiant de visio est « AAAA-MM/<nom du dossier> », toujours vérifié contre la liste
@@ -193,6 +196,61 @@ def supprimer(id_):
     return {"ok": True}
 
 
+GENERIQUE = re.compile(r"^(Interlocuteur|Voix) \d+$")
+
+
+def renommer_voix(id_, ancien, nouveau):
+    """Donne un autre nom à une voix, dans tous ses tours de parole et dans l'en-tête.
+
+    Un nom déjà porté par une autre voix réunit les deux. Un nom générique (« Interlocuteur 2 »,
+    « Voix 1 ») est aussi remplacé dans le compte rendu, s'il y en a un."""
+    v = _dossier(id_)
+    ancien = str(ancien or "")
+    nouveau = re.sub(r"\s+", " ", str(nouveau or "").replace("*", "")).strip()[:60]
+    if not nouveau:
+        raise ErreurVue("nom vide")
+    f = v / rangement.TRANSCRIPTION
+    texte = f.read_text(encoding="utf-8")
+    debut = len(texte) - len(_corps(texte))
+    corps, n = re.subn(rf"^\*\*{re.escape(ancien)}\*\* \(", lambda _m: f"**{nouveau}** (", texte[debut:], flags=re.M)
+    if not ancien or not n:
+        raise ErreurVue("voix introuvable dans cette transcription", 404)
+    if nouveau == ancien:
+        return {"voix": sorted({t["nom"] for t in _tours(texte)}), "tours": 0}
+    f.write_text(texte[:debut] + corps, encoding="utf-8")
+    voix = sorted({t["nom"] for t in _tours(corps)})
+    try:
+        rangement.poser_champs(f, {"voix": voix})
+    except ValueError as e:
+        raise ErreurVue(str(e))
+    cr = v / rangement.COMPTE_RENDU
+    if GENERIQUE.match(ancien) and cr.is_file():
+        avant = cr.read_text(encoding="utf-8")
+        apres = re.sub(rf"(?<!\w){re.escape(ancien)}(?!\d)", lambda _m: nouveau, avant)
+        if apres != avant:
+            cr.write_text(apres, encoding="utf-8")
+    rangement.refaire_sommaire()
+    log.info("Voix renommée dans « %s » : « %s » devient « %s », %d tour(s) (page Mes visios)", v.name, ancien, nouveau, n)
+    return {"voix": voix, "tours": n}
+
+
+def vocabulaire():
+    return {"termes": config.vocabulaire_perso(),
+            "office": list(config.VOCABULAIRE_DEFAUT),
+            "limites": {"longueur": config.VOCABULAIRE_LONGUEUR, "mots": config.VOCABULAIRE_MOTS}}
+
+
+def poser_vocabulaire(termes):
+    if not isinstance(termes, list):
+        raise ErreurVue("liste de termes attendue")
+    try:
+        ecrits = config.poser_vocabulaire(termes)
+    except ValueError as e:
+        raise ErreurVue(str(e))
+    log.info("Vocabulaire de la transcription : %d terme(s) (page Mes visios)", len(ecrits))
+    return {**vocabulaire(), "termes": ecrits}
+
+
 # ----- serveur -----
 
 class _Requete(BaseHTTPRequestHandler):
@@ -263,6 +321,8 @@ class _Requete(BaseHTTPRequestHandler):
                 self._json(recherche(params.get("q", [""])[0]))
             elif url.path == "/api/bilan":
                 self._json(bilan(params.get("nom", [""])[0]))
+            elif url.path == "/api/vocabulaire":
+                self._json(vocabulaire())
             elif url.path == "/audio":
                 self._audio(params.get("id", [""])[0])
             else:
@@ -288,6 +348,10 @@ class _Requete(BaseHTTPRequestHandler):
                 self._json(renommer(donnees.get("id"), donnees.get("titre")))
             elif url.path == "/api/supprimer":
                 self._json(supprimer(donnees.get("id")))
+            elif url.path == "/api/voix":
+                self._json(renommer_voix(donnees.get("id"), donnees.get("ancien"), donnees.get("nouveau")))
+            elif url.path == "/api/vocabulaire":
+                self._json(poser_vocabulaire(donnees.get("termes")))
             elif url.path == "/api/claude":
                 claude_code.poser_choix(donnees.get("active") is True)
                 self._json({"choix": claude_code.choix()})

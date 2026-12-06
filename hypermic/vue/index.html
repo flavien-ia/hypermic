@@ -104,7 +104,9 @@
   .tour.joue { background: var(--creux); }
   .tour .h { align-self: start; padding-top: 2px; font-size: 13px; color: var(--gris); text-align: left; }
   .tour .h:hover { color: var(--texte); text-decoration: underline; text-underline-offset: 4px; }
-  .tour .n { font: 800 14px/1.65 var(--titre); letter-spacing: -0.01em; margin-right: 4px; }
+  .tour .n { font: 800 14px/1.65 var(--titre); letter-spacing: -0.01em; margin-right: 4px; border-radius: 4px; }
+  .tour .n:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .tour .saisie-voix { width: 14em; max-width: 100%; margin-right: 4px; padding: 0 8px; border: 1px solid var(--bordure-forte); border-radius: 8px; background: var(--surface); color: var(--texte); font: 800 14px/1.65 var(--titre); letter-spacing: -0.01em; }
   mark { background: rgba(255, 229, 0, 0.55); color: var(--texte); border-radius: 2px; padding: 0 1px; }
   .document { max-width: 72ch; }
   .document h1 { font: 800 24px/1.2 var(--titre); letter-spacing: -0.02em; margin: 0 0 16px; }
@@ -126,6 +128,20 @@
   .bouton.lien { padding: 8px 0; }
   .reglage-claude { margin-top: 24px; display: inline-flex; gap: 8px; align-items: center; color: var(--gris); font-size: 14px; }
   .encart code { font-family: var(--mono); font-size: 14px; background: var(--surface); padding: 2px 8px; border-radius: 8px; }
+  /* ── Le vocabulaire de la transcription ── */
+  .titre.fixe:hover { background: none; }
+  .chapeau { max-width: 72ch; margin: 0; color: var(--gris); }
+  .ajout { display: flex; gap: 8px; max-width: 560px; margin: 24px 0 32px; }
+  .ajout input { flex: 1; min-width: 0; min-height: 40px; padding: 8px 12px; border: 1px solid var(--bordure-forte); border-radius: 8px; background: var(--surface); color: var(--texte); font: inherit; }
+  .ajout input::placeholder { color: var(--gris); }
+  .rubrique { display: flex; align-items: baseline; gap: 8px; color: var(--gris); }
+  .rubrique .nb { font-size: 13px; }
+  .termes { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 32px; }
+  .terme { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 4px 4px 4px 12px; border-radius: 999px; border: 1px solid var(--bordure-forte); background: var(--surface); font-size: 14px; font-weight: 500; }
+  .terme.office { padding: 4px 12px; border-color: transparent; background: var(--creux); color: var(--gris); }
+  .terme button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; color: var(--gris); transition: background-color 150ms ease; }
+  .terme button:hover, .terme button:focus-visible { background: rgba(255, 96, 64, 0.15); color: var(--corail-encre); }
+  .note { max-width: 72ch; margin: 0; font-size: 14px; color: var(--gris); }
   .accueil { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 32px; color: var(--gris); text-align: center; }
   .accueil .ic-wrap { color: var(--texte); }
 
@@ -151,7 +167,7 @@
     .app:not(.lecture) .vue { display: none; }
     .page { padding: 16px 16px 64px; }
     .retour { display: inline-flex; }
-    .filtre, .element, .tour .h { min-height: 44px; }
+    .filtre, .element, .tour .h, .tour .n { min-height: 44px; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -171,6 +187,7 @@
       <div class="filtres" role="group" aria-label="Regrouper">
         <button class="filtre" id="parMois" aria-pressed="true">Par mois</button>
         <button class="filtre" id="parProjet" aria-pressed="false">Par projet</button>
+        <button class="filtre" id="vocabulaire" style="margin-left:auto" title="Les mots que la transcription doit reconnaître">Vocabulaire</button>
       </div>
     </div>
     <nav class="liste" id="liste" aria-label="Visios"></nav>
@@ -188,7 +205,7 @@ const TEINTES = [
   { vive: "#8B5CF6", encre: "#6F35F4" }, { vive: "#00C896", encre: "#007155" }, { vive: "#4B7BFF", encre: "#0B4CFF" },
   { vive: "#FF4D6D", encre: "#C70024" }, { vive: "#FF6040", encre: "#C12000" }, { vive: "#FFE500", encre: "#1A1410" },
 ];
-const etat = { visios: [], projets: [], bilans: [], vue: localStorage.getItem("hm-vue") || "mois", q: "", trouves: null, choix: null, detail: null, onglet: null };
+const etat = { visios: [], projets: [], bilans: [], vue: localStorage.getItem("hm-vue") || "mois", q: "", trouves: null, choix: null, detail: null, onglet: null, page: null, vocabulaire: null };
 
 // ----- outils -----
 const $ = (s, r = document) => r.querySelector(s);
@@ -284,6 +301,7 @@ function groupes(visios) {
 function dessinerListe() {
   $("#parMois").setAttribute("aria-pressed", etat.vue === "mois");
   $("#parProjet").setAttribute("aria-pressed", etat.vue === "projet");
+  $("#vocabulaire").setAttribute("aria-pressed", etat.page === "vocabulaire");
   const visios = etat.visios.filter(correspond);
   $("#total").textContent = etat.visios.length ? `${etat.visios.length} visio${etat.visios.length > 1 ? "s" : ""}` : "";
   const l = $("#liste");
@@ -306,7 +324,7 @@ function dessinerListe() {
 
 // ----- une visio -----
 async function ouvrir(id, { garderOnglet } = {}) {
-  etat.choix = id; location.hash = encodeURIComponent(id); dessinerListe();
+  etat.choix = id; etat.page = null; location.hash = encodeURIComponent(id); dessinerListe();
   $("#app").classList.add("lecture");
   try {
     const d = await api("/api/visio?id=" + encodeURIComponent(id));
@@ -317,8 +335,7 @@ async function ouvrir(id, { garderOnglet } = {}) {
   } catch (e) { accueil(e.message, "erreur"); }
 }
 function dessinerVisio() {
-  const d = etat.detail;
-  const avec = d.participants.length ? d.participants.join(", ") : [...new Set(d.tours.map(t => t.nom))].join(", ");
+  const d = etat.detail, avec = presents(d);
   $("#vue").innerHTML = `<div class="page">
     <button class="bouton contour retour" id="retour">${ic("precedent", 16)}Mes visios</button>
     <div class="surtitre etiquette">${esc(d.application || "Visio")}</div>
@@ -326,7 +343,7 @@ function dessinerVisio() {
     <div class="meta">
       <span>${ic("calendrier", 16)}${esc(dateLongue(d))}</span>
       ${d.duree ? `<span>${ic("horloge", 16)}<span class="mono">${d.duree}</span> min</span>` : ""}
-      ${avec ? `<span>${ic("groupe", 16)}${esc(avec)}</span>` : ""}
+      ${avec ? `<span>${ic("groupe", 16)}<span id="avec">${esc(avec)}</span></span>` : ""}
     </div>
     <div class="actions">
       <button class="bouton contour" id="projet" aria-haspopup="menu">${d.projet ? `<span class="point" style="background:${teinte(d.projet).vive}"></span>${esc(d.projet)}` : "Choisir un projet"}${ic("bas", 16)}</button>
@@ -345,6 +362,7 @@ function dessinerVisio() {
   const a = $("#audio");
   if (a) a.addEventListener("timeupdate", () => suivre(a.currentTime));
 }
+function presents(d) { return d.participants.length ? d.participants.join(", ") : [...new Set(d.tours.map(t => t.nom))].join(", "); }
 function compteRendu(d) {
   if (d.compte_rendu_texte) return `<div class="document">${markdown(d.compte_rendu_texte, d.id)}</div>`;
   return `<div class="encart"><span class="ic-wrap">${ic("info", 20)}</span><div>
@@ -355,7 +373,49 @@ function transcription(d) {
   if (!d.tours.length) return `<div class="encart"><span class="ic-wrap">${ic("info", 20)}</span><p>Transcription vide.</p></div>`;
   return d.tours.map((t, i) => `<div class="tour" data-t="${t.t}">
     <button class="h mono" data-saut="${t.t}" title="Écouter à partir d’ici">${hms(t.t)}</button>
-    <div><span class="n" style="color:${teinte(t.nom).encre}">${esc(t.nom)}</span>${surligne(t.texte)}</div></div>`).join("");
+    <div><button class="n" data-voix="${esc(t.nom)}" style="color:${teinte(t.nom).encre}" title="Renommer cette voix dans toute la transcription">${esc(t.nom)}</button>${surligne(t.texte)}</div></div>`).join("");
+}
+// Un clic sur un nom : il devient un champ. Entrée ou clic ailleurs valide, Échap annule.
+function saisirVoix(bouton) {
+  const ancien = bouton.dataset.voix, champ = document.createElement("input");
+  champ.className = "saisie-voix"; champ.value = ancien; champ.maxLength = 60; champ.spellcheck = false; champ.autocomplete = "off";
+  champ.setAttribute("aria-label", `Nouveau nom de ${ancien}`);
+  champ.setAttribute("list", "noms-voix");
+  const noms = [...new Set([...etat.detail.participants, ...etat.detail.tours.map(t => t.nom)])].filter(n => n !== ancien);
+  bouton.replaceWith(champ);
+  champ.insertAdjacentHTML("afterend", `<datalist id="noms-voix">${noms.map(n => `<option value="${esc(n)}">`).join("")}</datalist>`);
+  champ.focus(); champ.select();
+  let fini = false;
+  const finir = valider => { if (fini) return; fini = true; renommerVoix(ancien, valider ? champ.value : ancien); };
+  champ.addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); finir(true); }
+    if (e.key === "Escape") { e.preventDefault(); finir(false); }
+  });
+  champ.addEventListener("blur", () => finir(true));
+}
+async function renommerVoix(ancien, saisi) {
+  const d = etat.detail, v = etat.visios.find(x => x.id === d.id);
+  const nouveau = saisi.replace(/\*/g, "").replace(/\s+/g, " ").trim().slice(0, 60);
+  const redessiner = () => {
+    if (etat.detail !== d) return;
+    if (etat.onglet === "texte") $("#contenu").innerHTML = transcription(d);
+    const a = $("#avec"); if (a) a.textContent = presents(d);
+    tourJoue = null; const son = $("#audio"); if (son) suivre(son.currentTime);
+  };
+  if (!nouveau || nouveau === ancien) return redessiner();
+  const nomsAvant = d.tours.map(t => t.nom), voixAvant = d.voix, crAvant = d.compte_rendu_texte;
+  const poser = voix => { d.voix = voix; if (v) v.voix = voix; };
+  d.tours.forEach(t => { if (t.nom === ancien) t.nom = nouveau; });
+  poser([...new Set(d.tours.map(t => t.nom))].sort((a, b) => a.localeCompare(b)));
+  // Un nom générique est aussi remplacé dans le compte rendu, comme le fait l'outil.
+  if (/^(Interlocuteur|Voix) \d+$/.test(ancien) && crAvant)
+    d.compte_rendu_texte = crAvant.replace(new RegExp("(?<![\\p{L}\\p{N}_])" + ancien + "(?!\\d)", "gu"), () => nouveau);
+  redessiner();
+  try { const r = await api("/api/voix", { id: d.id, ancien, nouveau }); poser(r.voix); }
+  catch (e) {
+    d.tours.forEach((t, i) => { t.nom = nomsAvant[i]; }); poser(voixAvant); d.compte_rendu_texte = crAvant;
+    redessiner(); message("Nom non enregistré : " + e.message);
+  }
 }
 let tourJoue = null;
 function suivre(temps) {
@@ -383,7 +443,7 @@ function markdown(texte, id) {
   return html + (liste ? "</ul>" : "");
 }
 async function ouvrirBilan(nom) {
-  etat.choix = null; dessinerListe(); $("#app").classList.add("lecture");
+  etat.choix = null; etat.detail = null; etat.page = "bilan"; dessinerListe(); $("#app").classList.add("lecture");
   try {
     const d = await api("/api/bilan?nom=" + encodeURIComponent(nom));
     $("#vue").innerHTML = `<div class="page"><button class="bouton contour retour" id="retour">${ic("precedent", 16)}Mes visios</button>
@@ -391,6 +451,50 @@ async function ouvrirBilan(nom) {
       <div class="document">${markdown(d.texte)}</div></div>`;
   } catch (e) { message(e.message); }
 }
+
+// ----- le vocabulaire de la transcription -----
+async function ouvrirVocabulaire() {
+  etat.choix = null; etat.detail = null; etat.page = "vocabulaire";
+  history.replaceState(null, "", location.pathname + location.search);
+  dessinerListe(); $("#app").classList.add("lecture");
+  try { etat.vocabulaire = await api("/api/vocabulaire"); if (etat.page === "vocabulaire") dessinerVocabulaire(); }
+  catch (e) { etat.page = null; accueil(e.message, "erreur"); }
+}
+function dessinerVocabulaire() {
+  const d = etat.vocabulaire, termes = [...d.termes].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
+  $("#vue").innerHTML = `<div class="page">
+    <button class="bouton contour retour" id="retour">${ic("precedent", 16)}Mes visios</button>
+    <div class="surtitre etiquette">Transcription</div>
+    <h2 class="titre fixe">Vocabulaire</h2>
+    <p class="chapeau">Les noms et les mots que la transcription doit écrire juste : ton nom, ta société, tes produits, tes clients, ton jargon. Ils servent dès la prochaine transcription ; celles qui sont déjà faites ne changent pas.</p>
+    <form class="ajout" id="ajout-terme">
+      <input id="terme" maxlength="${d.limites.longueur}" placeholder="Ajouter un mot ou un nom" autocomplete="off" spellcheck="false" aria-label="Mot ou nom à ajouter">
+      <button class="bouton contour" type="submit">Ajouter</button>
+    </form>
+    <div class="rubrique"><span class="etiquette">Tes mots</span><span class="nb mono">${termes.length}</span></div>
+    <div class="termes">${termes.length ? termes.map(x => `<span class="terme">${esc(x)}<button data-retirer="${esc(x)}" title="Retirer" aria-label="Retirer ${esc(x)}">${ic("fermer", 14)}</button></span>`).join("")
+      : `<p class="note">Aucun mot pour l’instant.</p>`}</div>
+    <div class="rubrique"><span class="etiquette">Fournis avec l’outil</span><span class="nb mono">${d.office.length}</span></div>
+    <div class="termes">${d.office.map(x => `<span class="terme office">${esc(x)}</span>`).join("")}</div>
+    <p class="note">Les participants de la réunion inscrits à l’agenda s’ajoutent d’eux-mêmes à chaque transcription.</p>
+  </div>`;
+}
+async function poserVocabulaire(termes, echec) {
+  const d = etat.vocabulaire, avant = d.termes;
+  d.termes = termes; dessinerVocabulaire(); $("#terme").focus();
+  try { d.termes = (await api("/api/vocabulaire", { termes })).termes; }
+  catch (e) { d.termes = avant; if (etat.page === "vocabulaire") dessinerVocabulaire(); message(echec + " : " + e.message); }
+}
+function ajouterTerme() {
+  const d = etat.vocabulaire, champ = $("#terme"), terme = champ.value.replace(/\s+/g, " ").trim();
+  if (!terme) return;
+  const connus = [...d.termes, ...d.office].map(x => x.toLowerCase());
+  if (connus.includes(terme.toLowerCase())) { message(`« ${terme} » est déjà dans la liste.`); champ.select(); return; }
+  if (terme.split(" ").length > d.limites.mots) { message(`${d.limites.mots} mots au plus par terme.`); return; }
+  if (/[<>{}[\]\\]/.test(terme)) { message("Ces signes ne sont pas acceptés : < > { } [ ] \\"); return; }
+  poserVocabulaire([...d.termes, terme], "Mot non enregistré");
+}
+document.addEventListener("submit", e => { if (e.target.id === "ajout-terme") { e.preventDefault(); ajouterTerme(); } });
 
 // ----- projet, titre, suppression -----
 function menuProjet() {
@@ -479,6 +583,9 @@ document.addEventListener("click", e => {
   else if (c("[data-bilan]")) ouvrirBilan(c("[data-bilan]").dataset.bilan);
   else if (c(".element")) ouvrir(c(".element").dataset.id);
   else if (c("[data-onglet]")) { etat.onglet = c("[data-onglet]").dataset.onglet; dessinerVisio(); }
+  else if (c("#vocabulaire")) ouvrirVocabulaire();
+  else if (c("[data-retirer]")) poserVocabulaire(etat.vocabulaire.termes.filter(x => x !== c("[data-retirer]").dataset.retirer), "Retrait non enregistré");
+  else if (c("[data-voix]")) saisirVoix(c("[data-voix]"));
   else if (c("[data-saut]")) { const a = $("#audio"); if (a) { a.currentTime = +c("[data-saut]").dataset.saut; a.play().catch(() => {}); } }
   else if (c("[data-lien]")) { e.preventDefault(); ouvrir(c("[data-lien]").dataset.lien); }
   else if (c("#projet")) { $("#menu") ? fermerMenu() : menuProjet(); }
@@ -502,7 +609,7 @@ async function charger() {
     etat.visios = d.visios.sort((a, b) => b.id.localeCompare(a.id)); etat.projets = d.projets; etat.bilans = d.bilans; etat.claude = d.claude;
     document.title = `Mes visios · ${d.outil}`;
     dessinerListe();
-    if (!etat.detail) accueil(etat.visios.length ? "Choisis une visio à gauche." : "Tes visios apparaîtront ici après ton prochain appel.");
+    if (!etat.detail && !etat.page) accueil(etat.visios.length ? "Choisis une visio à gauche." : "Tes visios apparaîtront ici après ton prochain appel.");
   } catch (e) { $("#liste").innerHTML = `<div class="vide">${esc(e.message)}</div>`; }
 }
 charger().then(() => { const id = decodeURIComponent(location.hash.slice(1)); if (id && etat.visios.some(v => v.id === id)) ouvrir(id); });

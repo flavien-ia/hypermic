@@ -98,6 +98,58 @@ def instance_unique():
     return f
 
 
+# Le lanceur de ~/Applications : une petite application AppleScript, que Spotlight et le
+# Launchpad trouvent. Elle ne lance pas l'outil elle-même : elle réveille le LaunchAgent,
+# qui le démarre sous l'identité de HyperMic.app (les autorisations restent les siennes)
+# et le relance s'il s'arrête sur une erreur. S'il tourne déjà, elle le dit.
+VERSION_LANCEUR = "1"
+SCRIPT_LANCEUR = """set agent to "gui/" & (do shell script "id -u") & "/fr.hypermic"
+try
+  do shell script "launchctl print " & agent & " | grep -q 'state = running'"
+  display notification "HyperMic tourne déjà : c'est le rond dans la barre des menus." with title "HyperMic"
+on error
+  try
+    do shell script "launchctl kickstart " & agent
+  on error
+    display alert "HyperMic n'est pas installé pour démarrer tout seul." message "Relance l'installation : bash mac/installer.sh, dans le dossier de HyperMic."
+  end try
+end try
+"""
+
+
+def poser_lanceur():
+    """HyperMic dans ~/Applications, refait s'il manque ou si le script a changé."""
+    import plistlib
+    import shutil
+    import tempfile
+    from pathlib import Path
+    app = Path.home() / "Applications" / f"{config.NOM_OUTIL}.app"
+    info = app / "Contents" / "Info.plist"
+    try:
+        if plistlib.loads(info.read_bytes()).get("RVLanceur") == VERSION_LANCEUR:
+            return
+    except (OSError, ValueError):
+        pass
+    with tempfile.TemporaryDirectory() as d:
+        neuf = Path(d) / app.name
+        subprocess.run(["osacompile", "-o", str(neuf), "-e", SCRIPT_LANCEUR], check=True, capture_output=True)
+        reglages = plistlib.loads((neuf / "Contents" / "Info.plist").read_bytes())
+        reglages.update({"CFBundleName": config.NOM_OUTIL, "CFBundleDisplayName": config.NOM_OUTIL,
+                         "CFBundleIdentifier": "fr.hypermic.lanceur", "LSUIElement": True,
+                         "RVLanceur": VERSION_LANCEUR})
+        (neuf / "Contents" / "Info.plist").write_bytes(plistlib.dumps(reglages))
+        icone = config.RACINE / "assets" / "hypermic.icns"
+        if icone.is_file():
+            shutil.copy(icone, neuf / "Contents" / "Resources" / "applet.icns")
+        # L'application a changé après sa compilation : la signer de nouveau (signature locale).
+        subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(neuf)], check=True, capture_output=True)
+        app.parent.mkdir(exist_ok=True)
+        if app.exists():
+            shutil.rmtree(app)
+        shutil.move(str(neuf), str(app))
+    log.info("Lanceur posé : %s", app)
+
+
 def deja_lance():
     try:
         notifier(None, f"{config.NOM_OUTIL} tourne déjà : c'est le rond dans la barre des menus.")

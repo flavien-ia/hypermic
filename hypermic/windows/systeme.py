@@ -76,6 +76,40 @@ def instance_unique():
     return mutex
 
 
+def poser_lanceur():
+    """HyperMic dans le menu Démarrer : la recherche de Windows le trouve, on peut l'y épingler.
+
+    Fait au démarrage et non par l'installeur : lancé depuis Claude Desktop (paquet MSIX),
+    l'installeur verrait ses écritures dans AppData, où vit le menu Démarrer, redirigées vers
+    un dossier privé. L'outil, lancé par le Planificateur, écrit au vrai endroit. Le raccourci
+    lance l'outil comme celui du bureau (parent : l'Explorateur), ou dit qu'il tourne déjà."""
+    import pythoncom
+    from win32com.client import Dispatch
+    from win32com.shell import shell, shellcon
+    from .. import config
+    cible = config.RACINE / ".venv" / "Scripts" / "pythonw.exe"
+    arguments = f'"{config.RACINE / "hypermic.pyw"}"'
+    icone = config.RACINE / "assets" / "hypermic.ico"
+    dossier = shell.SHGetFolderPath(0, shellcon.CSIDL_PROGRAMS, None, 0)
+    lnk = os.path.join(dossier, f"{config.NOM_OUTIL}.lnk")
+    pythoncom.CoInitialize()
+    try:
+        r = Dispatch("WScript.Shell").CreateShortcut(lnk)
+        if os.path.exists(lnk) and os.path.normcase(r.TargetPath) == os.path.normcase(str(cible)) \
+                and r.Arguments == arguments:
+            return
+        r.TargetPath = str(cible)
+        r.Arguments = arguments
+        r.WorkingDirectory = str(config.RACINE)
+        if icone.is_file():
+            r.IconLocation = str(icone)
+        r.Description = "Enregistreur et transcription des visios"
+        r.Save()
+        log.info("Lanceur posé dans le menu Démarrer : %s", lnk)
+    finally:
+        pythoncom.CoUninitialize()
+
+
 def deja_lance():
     """Lancement à la main (raccourci du bureau) : dire que tout va bien, sinon le clic semble ne rien faire."""
     win32api.MessageBox(0, "HyperMic tourne déjà : c'est le rond près de l'horloge.",

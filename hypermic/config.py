@@ -26,6 +26,18 @@ def _reglages():
     return {}
 
 
+def ecrire_reglage(cle, valeur):
+    """Pose un réglage dans config.json, sans toucher aux autres."""
+    f = RACINE / "config.json"
+    reglages = {}
+    if f.exists():
+        reglages = json.loads(f.read_text(encoding="utf-8"))  # illisible : on refuse plutôt que d'effacer le reste
+    reglages[cle] = valeur
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(reglages, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, f)
+
+
 # Où arrivent les transcriptions (et l'audio compressé, pour réécouter un passage).
 # config.json, {"dossier": "C:\\...\\HyperMic"} ; à défaut, Documents\HyperMic.
 SORTIE = Path(os.path.expandvars(os.path.expanduser(
@@ -132,13 +144,47 @@ EXCLUS_DEFAUT = [
 VOCABULAIRE_DEFAUT = [
     "Claude", "Claude Code", "Anthropic", "OpenAI", "ChatGPT", "GPT", "Gemini", "Mistral",
     "Midjourney", "ElevenLabs", "Cursor", "Vercel", "Copilot", "LLM", "AGI",
-    "AI Safety", "agentique", "prompt", "vibe coding",
+    "agentique", "prompt", "vibe coding",
 ]
 
 
+VOCABULAIRE_MAX = 1000        # termes par transcription
+VOCABULAIRE_LONGUEUR = 50     # caractères par terme
+VOCABULAIRE_MOTS = 5          # mots par terme
+VOCABULAIRE_INTERDITS = "<>{}[]\\"
+
+
 def vocabulaire():
-    termes = [NOM] + list(VOCABULAIRE_DEFAUT) + list(_reglages().get("vocabulaire", []))
-    return list(dict.fromkeys(t for t in termes if t and t != "Moi"))
+    # Le prénom n'est plus ajouté d'office : il va dans les termes de la personne, où elle le voit et peut le retirer.
+    return list(dict.fromkeys(t for t in list(VOCABULAIRE_DEFAUT) + vocabulaire_perso() if t))
+
+
+def vocabulaire_perso():
+    """Les termes propres à la machine (config.json), modifiables depuis la page Mes visios."""
+    termes = _reglages().get("vocabulaire", [])
+    return [t for t in termes if isinstance(t, str) and t.strip()] if isinstance(termes, list) else []
+
+
+def poser_vocabulaire(termes):
+    """Nettoie, vérifie (limites de l'API) et écrit les termes de la machine. Rend la liste écrite."""
+    propres = []
+    for t in termes:
+        t = " ".join(str(t or "").split())
+        if not t:
+            continue
+        if len(t) > VOCABULAIRE_LONGUEUR:
+            raise ValueError(f"« {t[:30]}… » est trop long : {VOCABULAIRE_LONGUEUR} caractères au plus")
+        if len(t.split()) > VOCABULAIRE_MOTS:
+            raise ValueError(f"« {t} » compte trop de mots : {VOCABULAIRE_MOTS} au plus")
+        if any(c in t for c in VOCABULAIRE_INTERDITS):
+            raise ValueError(f"« {t} » contient un signe refusé ({' '.join(VOCABULAIRE_INTERDITS)})")
+        if t.lower() not in {p.lower() for p in propres}:
+            propres.append(t)
+    place = VOCABULAIRE_MAX - len(VOCABULAIRE_DEFAUT)
+    if len(propres) > place:
+        raise ValueError(f"trop de termes : {place} au plus")
+    ecrire_reglage("vocabulaire", propres)
+    return propres
 
 
 # Sites où l'on parle au micro du navigateur sans être en appel : dictée d'un

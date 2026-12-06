@@ -103,7 +103,8 @@ if __name__ == "__main__":
     dossier = Path(sys.argv[1]) if len(sys.argv) > 1 else config.DONNEES / "demo-vue"
     fabriquer(dossier)
     from hypermic import vue
-    v = vue.Vue(port=8765, jeton="essai").demarrer()
+    config.RACINE = dossier  # les réglages changés depuis la page (vocabulaire, Claude Code) restent dans la démonstration
+    v =vue.Vue(port=8765, jeton="essai").demarrer()
     print(f"Dossier de démonstration : {dossier}")
     print(f"Page : {v.adresse()}", flush=True)
     while True:
