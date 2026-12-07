@@ -182,7 +182,23 @@ def refaire_sommaire():
     cible = config.SORTIE / SOMMAIRE
     tmp = cible.with_name(SOMMAIRE + ".tmp")
     tmp.write_text("\n".join(lignes) + "\n", encoding="utf-8")
-    os.replace(tmp, cible)
+    _remplacer(tmp, cible)
+
+
+def _remplacer(tmp, cible, essais=10, pause=0.3):
+    """Remplace `cible` par `tmp`. Sous Windows, Dropbox, OneDrive ou un antivirus tiennent parfois
+    le fichier ouvert un instant (synchronisation) et le remplacement est refusé (WinError 5) :
+    on réessaie quelques fois. Toujours refusé : `tmp` est retiré et l'erreur remonte."""
+    import time
+    for n in range(essais):
+        try:
+            os.replace(tmp, cible)
+            return
+        except PermissionError:
+            if n == essais - 1:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(pause)
 
 
 # ----- l'en-tête, et le projet proposé d'après les choix de la personne -----

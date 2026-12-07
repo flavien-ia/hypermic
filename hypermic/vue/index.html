@@ -41,17 +41,30 @@
   /* ── Colonne des visios ── */
   .cote { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-right: 1px solid var(--bordure); }
   .entete { padding: 24px 16px 16px; display: flex; flex-direction: column; gap: 16px; }
-  .marque { display: flex; align-items: baseline; gap: 8px; padding: 0 8px; }
-  .marque h1 { margin: 0; font: 900 24px/1.1 var(--titre); letter-spacing: -0.02em; }
-  .marque .total { margin-left: auto; color: var(--gris); font-size: 14px; }
+  .marque { display: flex; flex-direction: column; gap: 4px; padding: 0 8px; }
+  .marque h1 { margin: 0; font: 900 24px/1.1 var(--titre); letter-spacing: -0.02em; white-space: nowrap; }
+  .marque .total { color: var(--gris); font-size: 12px; line-height: 1.3; }
   .champ { position: relative; }
   .champ svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--gris); pointer-events: none; }
   .champ input { width: 100%; min-height: 40px; padding: 8px 12px 8px 40px; border: 1px solid var(--bordure-forte); border-radius: 8px; background: var(--fond); color: var(--texte); font: inherit; }
   .champ input::placeholder { color: var(--gris); }
-  .filtres { display: flex; flex-wrap: wrap; gap: 8px; }
-  .filtre { min-height: 32px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--bordure-forte); font-size: 14px; font-weight: 500; transition: background-color 150ms ease; }
-  .filtre:hover { background: var(--creux); }
-  .filtre[aria-pressed="true"] { background: var(--texte); border-color: var(--texte); color: var(--fond); }
+  .filtres { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  /* Le regroupement : un interrupteur à deux positions. */
+  .bascule { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--creux); }
+  .bascule button { min-height: 28px; padding: 2px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; color: var(--gris); transition: background-color 150ms ease, color 150ms ease; }
+  .bascule button:hover { color: var(--texte); }
+  .bascule button[aria-checked="true"] { background: var(--surface); color: var(--texte); font-weight: 600; box-shadow: 0 1px 2px rgba(26, 20, 16, 0.2); }
+  /* Le filtre : une case à cocher. */
+  .coche { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 4px; font-size: 13px; font-weight: 500; color: var(--gris); }
+  .coche:hover { color: var(--texte); }
+  .coche .case { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--bordure-forte); display: inline-flex; align-items: center; justify-content: center; color: transparent; transition: background-color 150ms ease; }
+  .coche[aria-checked="true"] { color: var(--texte); font-weight: 600; }
+  .coche[aria-checked="true"] .case { background: var(--texte); border-color: var(--texte); color: var(--fond); }
+  /* Le pied de la colonne : les réglages. */
+  .pied { padding: 8px; border-top: 1px solid var(--bordure); }
+  .pied button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--gris); transition: background-color 150ms ease; }
+  .pied button:hover { background: rgba(234, 230, 219, 0.5); color: var(--texte); }
+  .pied button[aria-pressed="true"] { background: var(--creux); color: var(--texte); font-weight: 600; }
   .liste { flex: 1; overflow-y: auto; padding: 0 8px 32px; }
   .groupe { position: sticky; top: 0; z-index: 1; background: var(--surface); padding: 16px 12px 8px; display: flex; align-items: center; gap: 8px; color: var(--gris); }
   .groupe .nb { font-size: 13px; }
@@ -60,7 +73,13 @@
   .element { display: block; width: 100%; text-align: left; padding: 8px 12px; border-radius: 12px; transition: background-color 150ms ease; }
   .element:hover { background: rgba(234, 230, 219, 0.5); }
   .element[aria-current="true"] { background: var(--creux); }
-  .element .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .element .ligne { display: flex; align-items: center; gap: 8px; }
+  .element .t { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* La coche « traitée », à côté du titre : pleine quand la visio est traitée, en filigrane sinon. */
+  .traiter { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; color: var(--bordure-forte); opacity: 0; transition: opacity 150ms ease, background-color 150ms ease; }
+  .element:hover .traiter, .element[aria-current="true"] .traiter, .traiter:focus-visible { opacity: 1; }
+  .traiter:hover { background: rgba(0, 200, 150, 0.15); color: var(--turquoise-encre); }
+  .traiter.fait { opacity: 1; color: var(--turquoise-encre); }
   .element .m { margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--gris); }
   .element .extrait { margin-top: 4px; font-size: 13px; color: var(--gris); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .pastille { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-family: var(--titre); font-weight: 700; font-size: 12px; letter-spacing: 0.03em; white-space: nowrap; }
@@ -130,6 +149,11 @@
   .lien { color: var(--bleu-encre); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .bouton.lien { padding: 8px 0; }
   .reglage-claude { margin-top: 24px; display: inline-flex; gap: 8px; align-items: center; color: var(--gris); font-size: 14px; }
+  .aide { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--bordure-forte); font-size: 11px; font-weight: 700; color: var(--gris); cursor: help; }
+  .aide:hover, .aide:focus-visible { color: var(--texte); border-color: var(--texte); }
+  /* L'infobulle : en nuit, comme tout ce qui flotte au-dessus de la page. */
+  .aide .bulle { display: none; position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 30; width: 320px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--nuit-bordure); background: var(--nuit); color: var(--fond); box-shadow: var(--ombre-flottante); font-size: 13px; font-weight: 400; line-height: 1.5; text-align: left; cursor: default; }
+  .aide:hover .bulle, .aide:focus .bulle { display: block; }
   .encart code { font-family: var(--mono); font-size: 14px; background: var(--surface); padding: 2px 8px; border-radius: 8px; }
   /* ── Le vocabulaire de la transcription ── */
   .titre.fixe:hover { background: none; }
@@ -170,7 +194,7 @@
     .app:not(.lecture) .vue { display: none; }
     .page { padding: 16px 16px 64px; }
     .retour { display: inline-flex; }
-    .filtre, .element, .tour .h, .tour .n { min-height: 44px; }
+    .bascule button, .coche, .element, .tour .h, .tour .n { min-height: 44px; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -184,17 +208,19 @@
 <div class="app" id="app">
   <aside class="cote">
     <div class="entete">
-      <div class="marque"><h1>Mes visios</h1><span class="total mono" id="total"></span></div>
+      <div class="marque"><h1>Mes visios</h1><span class="total" id="total"></span></div>
       <label class="champ"><span id="ic-recherche"></span>
         <input id="recherche" type="search" placeholder="Titre, personne, mot prononcé…" autocomplete="off" aria-label="Chercher dans les visios"></label>
-      <div class="filtres" role="group" aria-label="Regrouper">
-        <button class="filtre" id="parMois" aria-pressed="true">Par mois</button>
-        <button class="filtre" id="parProjet" aria-pressed="false">Par projet</button>
-        <button class="filtre" id="aTraiter" aria-pressed="false" title="Ne montrer que les visios pas encore traitées">À traiter</button>
-        <button class="filtre" id="vocabulaire" style="margin-left:auto" title="Les mots que la transcription doit reconnaître">Vocabulaire</button>
+      <div class="filtres">
+        <div class="bascule" role="radiogroup" aria-label="Regrouper">
+          <button role="radio" id="parMois" aria-checked="true">Par mois</button>
+          <button role="radio" id="parProjet" aria-checked="false">Par projet</button>
+        </div>
+        <button class="coche" role="checkbox" id="aTraiter" aria-checked="false" title="Ne montrer que les visios pas encore traitées"><span class="case" id="case-a-traiter"></span>À traiter</button>
       </div>
     </div>
     <nav class="liste" id="liste" aria-label="Visios"></nav>
+    <div class="pied"><button id="vocabulaire" aria-pressed="false" title="Les mots que la transcription doit écrire juste"><span id="ic-vocabulaire"></span>Vocabulaire de la transcription</button></div>
   </aside>
   <main class="vue" id="vue"></main>
 </div>
@@ -275,6 +301,9 @@ function blocClaude() {
     <div class="boutons-encart"><button class="bouton contour" data-claude="1">Activer</button><button class="bouton lien" data-claude="0">Non merci</button></div>
   </div></div>`;
   return `<p class="reglage-claude">${ic("etincelle", 16)} Classement par Claude Code : ${c.choix ? "activé" : "désactivé"}.
+    <span class="aide" tabindex="0" role="note" aria-label="Ce que veut dire le classement par Claude Code">?<span class="bulle">
+      Quand HyperMic ne devine pas le projet d’une nouvelle visio d’après tes choix passés (même réunion, même titre, mêmes personnes), il demande à Claude Code de le choisir parmi tes projets, d’après le début de la conversation. La proposition apparaît « proposé » et reste à confirmer.<br><br>
+      Pour cela, le titre, les participants et environ deux pages de la transcription partent chez Anthropic, par ton compte Claude, et chaque classement consomme un peu de ton abonnement.</span></span>
     <button class="lien" data-claude="${c.choix ? 0 : 1}">${c.choix ? "Désactiver" : "Activer"}</button></p>`;
 }
 async function choisirClaude(active) {
@@ -307,10 +336,10 @@ function groupes(visios) {
   return liste.sort((a, b) => (a.cle === "") - (b.cle === "") || b.vs[0].id.localeCompare(a.vs[0].id));
 }
 function dessinerListe() {
-  $("#parMois").setAttribute("aria-pressed", etat.vue === "mois");
-  $("#parProjet").setAttribute("aria-pressed", etat.vue === "projet");
+  $("#parMois").setAttribute("aria-checked", etat.vue === "mois");
+  $("#parProjet").setAttribute("aria-checked", etat.vue === "projet");
   $("#vocabulaire").setAttribute("aria-pressed", etat.page === "vocabulaire");
-  $("#aTraiter").setAttribute("aria-pressed", etat.aTraiter);
+  $("#aTraiter").setAttribute("aria-checked", etat.aTraiter);
   const visios = etat.visios.filter(correspond);
   const reste = etat.visios.filter(v => !v.traitee).length;
   $("#total").textContent = etat.visios.length ? `${etat.visios.length} visio${etat.visios.length > 1 ? "s" : ""} · ${reste} à traiter` : "";
@@ -326,12 +355,14 @@ function dessinerListe() {
     ${g.vs.map(v => {
       const passages = etat.trouves && etat.trouves.get(v.id);
       return `<button class="element${v.traitee ? " traitee" : ""}" data-id="${esc(v.id)}" aria-current="${v.id === etat.choix}">
-        <div class="t">${surligne(v.titre)}</div>
+        <div class="ligne"><div class="t">${surligne(v.titre)}</div>
+          <span class="traiter${v.traitee ? " fait" : ""}" role="button" tabindex="0" data-traiter="${esc(v.id)}"
+            title="${v.traitee ? `Traitée le ${esc(jourCourt(v.traitee))} : marquer comme non traitée` : "Marquer comme traitée"}"
+            aria-label="${v.traitee ? "Marquer comme non traitée" : "Marquer comme traitée"}">${ic("coche", 16)}</span></div>
         <div class="m"><span>${esc(quand(v))}${v.duree ? ` · <span class="mono">${v.duree}</span> min` : ""}</span>
           ${v.compte_rendu ? `<span class="pastille" style="background:#00C89626;color:#007155">${ic("coche", 12)}CR</span>` : ""}
           ${v.projet && etat.vue === "mois" ? pastilleProjet(v.projet) : ""}
-          ${v.projet_auto ? `<span class="pastille neutre" title="${esc(v.projet_raison)}">proposé</span>` : ""}
-          ${v.traitee ? `<span class="pastille neutre" title="Traitée le ${esc(jourCourt(v.traitee))}">${ic("coche", 12)}traitée</span>` : ""}</div>
+          ${v.projet_auto ? `<span class="pastille neutre" title="${esc(v.projet_raison)}">proposé</span>` : ""}</div>
         ${passages && passages.length ? `<div class="extrait">${surligne(passages[0].texte)}</div>` : ""}
       </button>`; }).join("")}`).join("");
 }
@@ -474,11 +505,19 @@ async function ouvrirBilan(nom) {
 
 // ----- le vocabulaire de la transcription -----
 async function ouvrirVocabulaire() {
+  if (etat.page === "vocabulaire") return fermerVocabulaire();
+  etat.avantVocabulaire = etat.choix;
   etat.choix = null; etat.detail = null; etat.page = "vocabulaire";
   history.replaceState(null, "", location.pathname + location.search);
   dessinerListe(); $("#app").classList.add("lecture");
   try { etat.vocabulaire = await api("/api/vocabulaire"); if (etat.page === "vocabulaire") dessinerVocabulaire(); }
   catch (e) { etat.page = null; accueil(e.message, "erreur"); }
+}
+function fermerVocabulaire() {
+  const id = etat.avantVocabulaire; etat.page = null; etat.avantVocabulaire = null;
+  if (id && etat.visios.some(v => v.id === id)) return ouvrir(id);
+  $("#app").classList.remove("lecture"); dessinerListe();
+  accueil(etat.visios.length ? "Choisis une visio à gauche." : "Tes visios apparaîtront ici après ton prochain appel.");
 }
 function dessinerVocabulaire() {
   const d = etat.vocabulaire, termes = [...d.termes].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
@@ -542,14 +581,15 @@ function jourCourt(iso) {
   const [a, m, j] = String(iso).split("-").map(Number);
   return m ? `${j} ${MOIS_COURT[m - 1]}${a !== new Date().getFullYear() ? " " + a : ""}` : iso;
 }
-async function marquerTraitee() {
-  const d = etat.detail, v = etat.visios.find(x => x.id === d.id), avant = d.traitee;
+async function marquerTraitee(id) {
+  const v = etat.visios.find(x => x.id === id), d = etat.detail && etat.detail.id === id ? etat.detail : null;
+  if (!v) return;
+  const avant = v.traitee, traitee = !avant;
   const aujourdhui = new Date(), jour = [aujourdhui.getFullYear(), aujourdhui.getMonth() + 1, aujourdhui.getDate()].map(n => String(n).padStart(2, "0")).join("-");
-  const traitee = !avant;
-  d.traitee = traitee ? jour : ""; if (v) v.traitee = d.traitee;
-  dessinerVisio(); dessinerListe();
-  try { const r = await api("/api/traitee", { id: d.id, traitee }); d.traitee = r.traitee; if (v) v.traitee = r.traitee; dessinerListe(); }
-  catch (e) { d.traitee = avant; if (v) v.traitee = avant; dessinerVisio(); dessinerListe(); message("Non enregistré : " + e.message); }
+  const poser = valeur => { v.traitee = valeur; if (d) d.traitee = valeur; if (d && etat.detail === d) dessinerVisio(); dessinerListe(); };
+  poser(traitee ? jour : "");
+  try { poser((await api("/api/traitee", { id, traitee })).traitee); }
+  catch (e) { poser(avant); message("Non enregistré : " + e.message); }
 }
 async function poserProjet(projet) {
   fermerMenu();
@@ -614,6 +654,7 @@ document.addEventListener("click", e => {
   if (c("#parMois")) { etat.vue = "mois"; localStorage.setItem("hm-vue", "mois"); dessinerListe(); }
   else if (c("#parProjet")) { etat.vue = "projet"; localStorage.setItem("hm-vue", "projet"); dessinerListe(); }
   else if (c("[data-bilan]")) ouvrirBilan(c("[data-bilan]").dataset.bilan);
+  else if (c("[data-traiter]")) marquerTraitee(c("[data-traiter]").dataset.traiter);
   else if (c(".element")) ouvrir(c(".element").dataset.id);
   else if (c("[data-onglet]")) { etat.onglet = c("[data-onglet]").dataset.onglet; dessinerVisio(); }
   else if (c("#vocabulaire")) ouvrirVocabulaire();
@@ -624,12 +665,13 @@ document.addEventListener("click", e => {
   else if (c("#projet")) { $("#menu") ? fermerMenu() : menuProjet(); }
   else if (c("[data-projet]")) poserProjet(c("[data-projet]").dataset.projet);
   else if (c("#supprimer")) confirmerSuppression();
-  else if (c("#traitee")) marquerTraitee();
+  else if (c("#traitee")) marquerTraitee(etat.detail.id);
   else if (c("#aTraiter")) { etat.aTraiter = !etat.aTraiter; localStorage.setItem("hm-a-traiter", etat.aTraiter ? "1" : "0"); dessinerListe(); }
   else if (c("#retour")) { $("#app").classList.remove("lecture"); }
   else if (!c("#menu")) fermerMenu();
 });
 document.addEventListener("keydown", e => {
+  if (e.target.dataset && e.target.dataset.traiter && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); marquerTraitee(e.target.dataset.traiter); return; }
   if (e.target.id === "titre" && e.key === "Enter") { e.preventDefault(); renommer(e.target); e.target.blur(); }
   if (e.target.id === "titre" && e.key === "Escape") { e.target.textContent = etat.detail.titre; e.target.blur(); }
   if (e.key === "/" && !["INPUT", "TEXTAREA"].includes(e.target.tagName) && !e.target.isContentEditable) { e.preventDefault(); $("#recherche").focus(); }
@@ -638,6 +680,8 @@ document.addEventListener("focusout", e => { if (e.target.id === "titre") renomm
 
 // ----- démarrage, et mise à jour quand on revient sur la page -----
 $("#ic-recherche").innerHTML = ic("rechercher", 16);
+$("#ic-vocabulaire").innerHTML = ic("modifier", 16);
+$("#case-a-traiter").innerHTML = ic("coche", 12);
 async function charger() {
   try {
     const d = await api("/api/visios");

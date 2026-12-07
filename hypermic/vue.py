@@ -154,6 +154,17 @@ def bilan(nom):
 
 # ----- écriture -----
 
+def _sommaire():
+    """Refait le sommaire après une écriture. Un échec (fichier tenu par Dropbox, par exemple) ne fait pas
+    échouer l'action, déjà enregistrée dans la transcription : l'outil refait le sommaire de lui-même
+    dans les 30 s (app._surveiller_depot)."""
+    try:
+        rangement.refaire_sommaire()
+    except OSError as e:
+        log.warning("Sommaire pas refait tout de suite (%s) : il le sera au prochain passage", e)
+
+
+
 def poser_projet(id_, projet):
     v = _dossier(id_)
     projet = re.sub(r"\s+", " ", str(projet or "")).strip().replace('"', "'")[:80]
@@ -162,7 +173,7 @@ def poser_projet(id_, projet):
         rangement.poser_champs(v / rangement.TRANSCRIPTION, {"projet": projet}, retirer=("projet_auto", "projet_raison"))
     except ValueError as e:
         raise ErreurVue(str(e))
-    rangement.refaire_sommaire()
+    _sommaire()
     log.info("Projet de « %s » : %s (page Mes visios)", v.name, projet or "aucun")
     return {"id": id_, "projet": projet}
 
@@ -184,7 +195,7 @@ def renommer(id_, titre):
     texte = re.sub(r"^# .*$", lambda _m: f"# {titre}", texte, count=1, flags=re.M)
     f.write_text(texte, encoding="utf-8")
     v.rename(nouveau)
-    rangement.refaire_sommaire()
+    _sommaire()
     log.info("Visio renommée : « %s » devient « %s » (page Mes visios)", v.name, nouveau.name)
     return {"id": f"{v.parent.name}/{nouveau.name}"}
 
@@ -203,7 +214,7 @@ def marquer_traitee(id_, traitee):
             rangement.poser_champs(f, {}, retirer=("traitee",))
     except ValueError as e:
         raise ErreurVue(str(e))
-    rangement.refaire_sommaire()
+    _sommaire()
     log.info("Visio « %s » marquée %s (page Mes visios)", v.name, "traitée" if traitee else "à traiter")
     return {"id": id_, "traitee": jour}
 
@@ -212,7 +223,7 @@ def supprimer(id_):
     v = _dossier(id_)
     from . import systeme
     systeme.corbeille(v)
-    rangement.refaire_sommaire()
+    _sommaire()
     log.info("Visio mise à la corbeille : %s (page Mes visios)", v.name)
     return {"ok": True}
 
@@ -250,7 +261,7 @@ def renommer_voix(id_, ancien, nouveau):
         apres = re.sub(rf"(?<!\w){re.escape(ancien)}(?!\d)", lambda _m: nouveau, avant)
         if apres != avant:
             cr.write_text(apres, encoding="utf-8")
-    rangement.refaire_sommaire()
+    _sommaire()
     log.info("Voix renommée dans « %s » : « %s » devient « %s », %d tour(s) (page Mes visios)", v.name, ancien, nouveau, n)
     return {"voix": voix, "tours": n}
 
