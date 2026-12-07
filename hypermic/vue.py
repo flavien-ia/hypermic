@@ -15,6 +15,7 @@ Ce qu'il sert :
   POST /api/projet             {id, projet} : le projet de la visio (champ de l'en-tête)
   POST /api/titre              {id, titre} : renomme la visio (dossier et titre du texte)
   POST /api/supprimer          {id} : la visio part à la corbeille du système
+  POST /api/traitee            {id, traitee} : marque la visio traitée (date du jour) ou à traiter
   POST /api/voix               {id, ancien, nouveau} : renomme une voix dans toute la transcription
   GET  /api/vocabulaire        les termes envoyés à la transcription (ceux de la machine, ceux d'office)
   POST /api/vocabulaire        {termes} : remplace les termes de la machine (config.json)
@@ -79,6 +80,7 @@ def _resume(id_, v):
         "projet": e.get("projet") or "",
         "projet_auto": bool(e.get("projet") and e.get("projet_auto")),
         "projet_raison": e.get("projet_raison") or "",
+        "traitee": str(e.get("traitee") or ""),
         "participants": [p for p in (e.get("participants_agenda") or []) if p],
         "voix": [p for p in (e.get("voix") or []) if p],
         "compte_rendu": (v / rangement.COMPTE_RENDU).is_file(),
@@ -185,6 +187,25 @@ def renommer(id_, titre):
     rangement.refaire_sommaire()
     log.info("Visio renommée : « %s » devient « %s » (page Mes visios)", v.name, nouveau.name)
     return {"id": f"{v.parent.name}/{nouveau.name}"}
+
+
+def marquer_traitee(id_, traitee):
+    """Traitée : la personne l'a lue et en a rangé ce qui compte. Champ `traitee` de l'en-tête, la date du jour."""
+    from datetime import date
+    v = _dossier(id_)
+    f = v / rangement.TRANSCRIPTION
+    try:
+        if traitee:
+            jour = str(rangement.entete(f.read_text(encoding="utf-8")[:4000]).get("traitee") or date.today().isoformat())
+            rangement.poser_champs(f, {"traitee": jour})
+        else:
+            jour = ""
+            rangement.poser_champs(f, {}, retirer=("traitee",))
+    except ValueError as e:
+        raise ErreurVue(str(e))
+    rangement.refaire_sommaire()
+    log.info("Visio « %s » marquée %s (page Mes visios)", v.name, "traitée" if traitee else "à traiter")
+    return {"id": id_, "traitee": jour}
 
 
 def supprimer(id_):
@@ -346,6 +367,8 @@ class _Requete(BaseHTTPRequestHandler):
                 self._json(poser_projet(donnees.get("id"), donnees.get("projet")))
             elif url.path == "/api/titre":
                 self._json(renommer(donnees.get("id"), donnees.get("titre")))
+            elif url.path == "/api/traitee":
+                self._json(marquer_traitee(donnees.get("id"), donnees.get("traitee") is True))
             elif url.path == "/api/supprimer":
                 self._json(supprimer(donnees.get("id")))
             elif url.path == "/api/voix":

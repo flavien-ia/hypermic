@@ -122,6 +122,11 @@ def _ligne(mois, v, e, titre, quand):
         texte += f" [Compte rendu](<{mois}/{v.name}/{COMPTE_RENDU}>)."
     if e.get("projet"):
         texte += f" Projet : {e['projet']}" + (" (proposé par l'outil, à confirmer)." if e.get("projet_auto") else ".")
+    if e.get("traitee"):
+        try:
+            texte += f" Traitée le {date.fromisoformat(str(e['traitee'])):%d/%m/%Y}."
+        except ValueError:
+            texte += " Traitée."
     participants = [p for p in (e.get("participants_agenda") or []) if p]
     voix = [p for p in (e.get("voix") or []) if p]
     if participants:
@@ -150,7 +155,9 @@ def refaire_sommaire():
         "`audio.opus` (le son), `brut.json` (la réponse brute d'ElevenLabs : mots, temps, voix) et, "
         "s'il a été fait, `compte-rendu.md`.",
         "",
-        f"{len(toutes)} visio(s) en tout.",
+        f"{len(toutes)} visio(s) en tout, dont {sum(1 for _, _, e, _, _ in toutes if not e.get('traitee'))} "
+        "à traiter (une visio est « traitée » quand la personne l'a lue et en a rangé ce qui compte : "
+        "champ `traitee` de l'en-tête, posé depuis la page Mes visios).",
     ]
     if projets:
         lignes += ["", "## Projets", ""]

@@ -96,7 +96,7 @@ def main():
         s = (sortie / "SOMMAIRE.md").read_text(encoding="utf-8")
         assert s.index("## Novembre 2026") < s.index("## Octobre 2026")
         assert "(<2026-10/2026-10-26 09h16 - Echange Orange/transcription.md>)" in s
-        assert "Participants : Paul Martin." in s and "4 visio(s) en tout." in s
+        assert "Participants : Paul Martin." in s and "4 visio(s) en tout, dont 4 à traiter" in s
         assert "## Projets" not in s
         avant = rangement.signature()
         t = v1 / "transcription.md"

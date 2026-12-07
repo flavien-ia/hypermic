@@ -48,7 +48,7 @@
   .champ svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--gris); pointer-events: none; }
   .champ input { width: 100%; min-height: 40px; padding: 8px 12px 8px 40px; border: 1px solid var(--bordure-forte); border-radius: 8px; background: var(--fond); color: var(--texte); font: inherit; }
   .champ input::placeholder { color: var(--gris); }
-  .filtres { display: flex; gap: 8px; }
+  .filtres { display: flex; flex-wrap: wrap; gap: 8px; }
   .filtre { min-height: 32px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--bordure-forte); font-size: 14px; font-weight: 500; transition: background-color 150ms ease; }
   .filtre:hover { background: var(--creux); }
   .filtre[aria-pressed="true"] { background: var(--texte); border-color: var(--texte); color: var(--fond); }
@@ -86,6 +86,9 @@
   .bouton.contour::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--arc); transform: translateX(-100%); transition: transform 0.4s ease; }
   .bouton.contour:hover { border-color: transparent; color: var(--texte); }
   .bouton.contour:hover::after { transform: translateX(0); }
+  .bouton.fait { border: 1px solid transparent; background: rgba(0, 200, 150, 0.15); color: var(--turquoise-encre); transition: background-color 150ms ease; }
+  .bouton.fait:hover { background: rgba(0, 200, 150, 0.25); }
+  .element.traitee .t { font-weight: 500; color: var(--gris); }
   .bouton.danger-discret { margin-left: auto; border: 1px solid var(--corail-encre); color: var(--corail-encre); transition: background-color 150ms ease; }
   .bouton.danger-discret:hover { background: rgba(255, 96, 64, 0.15); }
   .bouton.danger { background: var(--corail); color: var(--texte); }
@@ -187,6 +190,7 @@
       <div class="filtres" role="group" aria-label="Regrouper">
         <button class="filtre" id="parMois" aria-pressed="true">Par mois</button>
         <button class="filtre" id="parProjet" aria-pressed="false">Par projet</button>
+        <button class="filtre" id="aTraiter" aria-pressed="false" title="Ne montrer que les visios pas encore traitées">À traiter</button>
         <button class="filtre" id="vocabulaire" style="margin-left:auto" title="Les mots que la transcription doit reconnaître">Vocabulaire</button>
       </div>
     </div>
@@ -208,7 +212,7 @@ const TEINTES = [
 // Les noms des voix dans une transcription : dix encres bien distinctes, lisibles (contraste 4,5 au moins)
 // sur le fond crème comme sur le fond du passage en cours d'écoute.
 const VOIX = ["#6F35F4", "#007155", "#0B4CFF", "#C70024", "#A84200", "#7A6400", "#006C8F", "#A3159E", "#7A4A2A", "#1A1410"];
-const etat = { visios: [], projets: [], bilans: [], vue: localStorage.getItem("hm-vue") || "mois", q: "", trouves: null, choix: null, detail: null, onglet: null, page: null, vocabulaire: null };
+const etat = { visios: [], projets: [], bilans: [], vue: localStorage.getItem("hm-vue") || "mois", aTraiter: localStorage.getItem("hm-a-traiter") === "1", q: "", trouves: null, choix: null, detail: null, onglet: null, page: null, vocabulaire: null };
 
 // ----- outils -----
 const $ = (s, r = document) => r.querySelector(s);
@@ -284,6 +288,7 @@ document.addEventListener("click", e => { const b = e.target.closest("[data-clau
 
 // ----- liste -----
 function correspond(v) {
+  if (etat.aTraiter && v.traitee && v.id !== etat.choix) return false;  // la visio ouverte reste, même juste traitée
   const mots = etat.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!mots.length) return true;
   if (etat.trouves && etat.trouves.has(v.id)) return true;
@@ -305,22 +310,28 @@ function dessinerListe() {
   $("#parMois").setAttribute("aria-pressed", etat.vue === "mois");
   $("#parProjet").setAttribute("aria-pressed", etat.vue === "projet");
   $("#vocabulaire").setAttribute("aria-pressed", etat.page === "vocabulaire");
+  $("#aTraiter").setAttribute("aria-pressed", etat.aTraiter);
   const visios = etat.visios.filter(correspond);
-  $("#total").textContent = etat.visios.length ? `${etat.visios.length} visio${etat.visios.length > 1 ? "s" : ""}` : "";
+  const reste = etat.visios.filter(v => !v.traitee).length;
+  $("#total").textContent = etat.visios.length ? `${etat.visios.length} visio${etat.visios.length > 1 ? "s" : ""} · ${reste} à traiter` : "";
   const l = $("#liste");
   if (!etat.visios.length) { l.innerHTML = `<div class="vide">Aucune visio pour l’instant.<br>Elles arrivent ici dès qu’un appel est transcrit.</div>`; return; }
-  if (!visios.length) { l.innerHTML = `<div class="vide">Rien ne correspond à « ${esc(etat.q)} ».</div>`; return; }
+  if (!visios.length) {
+    l.innerHTML = `<div class="vide">${etat.q.trim() ? `Rien ne correspond à « ${esc(etat.q)} »${etat.aTraiter ? " parmi les visios à traiter" : ""}.` : "Tout est traité."}</div>`;
+    return;
+  }
   l.innerHTML = groupes(visios).map(g => `
     <div class="groupe">${etat.vue === "projet" && g.cle ? `<span class="point" style="background:${teinte(g.cle).vive}"></span>` : ""}<span class="etiquette">${esc(g.nom)}</span><span class="nb mono">${g.vs.length}</span>
       ${g.bilan ? `<button class="bilan icone-cliquable" data-bilan="${esc(g.bilan)}">${ic("carnet", 16)}Bilan</button>` : ""}</div>
     ${g.vs.map(v => {
       const passages = etat.trouves && etat.trouves.get(v.id);
-      return `<button class="element" data-id="${esc(v.id)}" aria-current="${v.id === etat.choix}">
+      return `<button class="element${v.traitee ? " traitee" : ""}" data-id="${esc(v.id)}" aria-current="${v.id === etat.choix}">
         <div class="t">${surligne(v.titre)}</div>
         <div class="m"><span>${esc(quand(v))}${v.duree ? ` · <span class="mono">${v.duree}</span> min` : ""}</span>
           ${v.compte_rendu ? `<span class="pastille" style="background:#00C89626;color:#007155">${ic("coche", 12)}CR</span>` : ""}
           ${v.projet && etat.vue === "mois" ? pastilleProjet(v.projet) : ""}
-          ${v.projet_auto ? `<span class="pastille neutre" title="${esc(v.projet_raison)}">proposé</span>` : ""}</div>
+          ${v.projet_auto ? `<span class="pastille neutre" title="${esc(v.projet_raison)}">proposé</span>` : ""}
+          ${v.traitee ? `<span class="pastille neutre" title="Traitée le ${esc(jourCourt(v.traitee))}">${ic("coche", 12)}traitée</span>` : ""}</div>
         ${passages && passages.length ? `<div class="extrait">${surligne(passages[0].texte)}</div>` : ""}
       </button>`; }).join("")}`).join("");
 }
@@ -350,6 +361,8 @@ function dessinerVisio() {
     </div>
     <div class="actions">
       <button class="bouton contour" id="projet" aria-haspopup="menu">${d.projet ? `<span class="point" style="background:${teinte(d.projet).vive}"></span>${esc(d.projet)}` : "Choisir un projet"}${ic("bas", 16)}</button>
+      ${d.traitee ? `<button class="bouton fait" id="traitee" title="Remettre à traiter">${ic("coche", 16)}Traitée le ${esc(jourCourt(d.traitee))}</button>`
+        : `<button class="bouton contour" id="traitee" title="Tu l’as lue et tu en as rangé ce qui compte">${ic("coche", 16)}Marquer comme traitée</button>`}
       <button class="bouton danger-discret" id="supprimer">${ic("supprimer", 16)}Supprimer</button>
     </div>
     ${d.projet_auto ? `<div class="proposition"><span class="ic-wrap">${ic("etincelle", 16, "#FFE500")}</span>
@@ -525,6 +538,19 @@ function menuProjet() {
   });
 }
 function fermerMenu() { $("#menu")?.remove(); }
+function jourCourt(iso) {
+  const [a, m, j] = String(iso).split("-").map(Number);
+  return m ? `${j} ${MOIS_COURT[m - 1]}${a !== new Date().getFullYear() ? " " + a : ""}` : iso;
+}
+async function marquerTraitee() {
+  const d = etat.detail, v = etat.visios.find(x => x.id === d.id), avant = d.traitee;
+  const aujourdhui = new Date(), jour = [aujourdhui.getFullYear(), aujourdhui.getMonth() + 1, aujourdhui.getDate()].map(n => String(n).padStart(2, "0")).join("-");
+  const traitee = !avant;
+  d.traitee = traitee ? jour : ""; if (v) v.traitee = d.traitee;
+  dessinerVisio(); dessinerListe();
+  try { const r = await api("/api/traitee", { id: d.id, traitee }); d.traitee = r.traitee; if (v) v.traitee = r.traitee; dessinerListe(); }
+  catch (e) { d.traitee = avant; if (v) v.traitee = avant; dessinerVisio(); dessinerListe(); message("Non enregistré : " + e.message); }
+}
 async function poserProjet(projet) {
   fermerMenu();
   const d = etat.detail, avant = d.projet, v = etat.visios.find(x => x.id === d.id);
@@ -598,6 +624,8 @@ document.addEventListener("click", e => {
   else if (c("#projet")) { $("#menu") ? fermerMenu() : menuProjet(); }
   else if (c("[data-projet]")) poserProjet(c("[data-projet]").dataset.projet);
   else if (c("#supprimer")) confirmerSuppression();
+  else if (c("#traitee")) marquerTraitee();
+  else if (c("#aTraiter")) { etat.aTraiter = !etat.aTraiter; localStorage.setItem("hm-a-traiter", etat.aTraiter ? "1" : "0"); dessinerListe(); }
   else if (c("#retour")) { $("#app").classList.remove("lecture"); }
   else if (!c("#menu")) fermerMenu();
 });

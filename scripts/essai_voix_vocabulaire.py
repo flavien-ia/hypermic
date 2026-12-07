@@ -102,6 +102,17 @@ with tempfile.TemporaryDirectory() as d:
     assert json.loads((d / "config.json").read_text(encoding="utf-8")) == reglages
     print("6. terme hors limites refusé, rien d'écrit : ok")
 
+    from datetime import date
+    r = vue.marquer_traitee(id_, True)
+    assert r["traitee"] == date.today().isoformat() and rangement.entete(f.read_text(encoding="utf-8"))["traitee"] == r["traitee"]
+    assert vue.visio(id_)["traitee"] == r["traitee"] and rangement.entete(f.read_text(encoding="utf-8"))["projet"] == "Essai"
+    sommaire = (config.SORTIE / rangement.SOMMAIRE).read_text(encoding="utf-8")
+    assert f"Traitée le {date.today():%d/%m/%Y}." in sommaire and "dont 0 à traiter" in sommaire, sommaire
+    assert vue.marquer_traitee(id_, True)["traitee"] == r["traitee"]  # déjà traitée : la date reste
+    assert vue.marquer_traitee(id_, False)["traitee"] == "" and "traitee" not in rangement.entete(f.read_text(encoding="utf-8"))
+    assert "dont 1 à traiter" in (config.SORTIE / rangement.SOMMAIRE).read_text(encoding="utf-8")
+    print("8. visio marquée traitée puis à traiter : en-tête, page et sommaire suivent : ok")
+
     assert "Equisafe" in config.vocabulaire() and "Claude" in config.vocabulaire() and "Essai" not in config.vocabulaire()
     vue.poser_vocabulaire(["Orange"])
     assert "Equisafe" not in config.vocabulaire()
