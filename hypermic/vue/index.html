@@ -85,8 +85,10 @@
   .pastille { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-family: var(--titre); font-weight: 700; font-size: 12px; letter-spacing: 0.03em; white-space: nowrap; }
   .vide { padding: 32px 16px; color: var(--gris); text-align: center; }
   .neutre { background: var(--creux); color: var(--gris); font-family: var(--sans); font-weight: 500; letter-spacing: 0; }
-  .proposition { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: -16px 0 32px; font-size: 14px; color: var(--gris); }
-  .proposition .ic-wrap { color: var(--texte); }
+  .proposition { display: flex; align-items: flex-start; gap: 8px 12px; margin: -16px 0 32px; font-size: 14px; color: var(--gris); }
+  .proposition .ic-wrap { flex-shrink: 0; color: var(--texte); line-height: 1.65; }
+  .proposition .raison { flex: 1; min-width: 0; }
+  .proposition .lien { flex-shrink: 0; white-space: nowrap; }
   .lien { font-weight: 600; color: var(--texte); text-decoration: underline; text-decoration-color: var(--bordure-forte); text-underline-offset: 4px; }
   .lien:hover { text-decoration-color: var(--violet); text-decoration-thickness: 2px; }
 
@@ -397,7 +399,7 @@ function dessinerVisio() {
       <button class="bouton danger-discret" id="supprimer">${ic("supprimer", 16)}Supprimer</button>
     </div>
     ${d.projet_auto ? `<div class="proposition"><span class="ic-wrap">${ic("etincelle", 16, "#FFE500")}</span>
-      <span>Projet proposé d’après tes choix : ${esc(d.projet_raison)}.</span>
+      <span class="raison">${proposition(d)}</span>
       <button class="lien" data-projet="${esc(d.projet)}">Confirmer</button></div>` : ""}
     ${d.audio ? `<div class="lecteur"><audio id="audio" controls preload="metadata" src="/audio?id=${encodeURIComponent(d.id)}&j=${encodeURIComponent(J)}"></audio></div>` : ""}
     <div class="onglets" role="tablist">
@@ -408,6 +410,14 @@ function dessinerVisio() {
   </div>`;
   const a = $("#audio");
   if (a) a.addEventListener("timeupdate", () => suivre(a.currentTime));
+}
+// Le projet proposé, et pourquoi : appris des choix de la personne, ou choisi par Claude Code
+// (sa raison commence alors par « Claude : »).
+function proposition(d) {
+  const brute = String(d.projet_raison || "").trim().replace(/[.\s]+$/, "");
+  const parClaude = /^Claude\s*:\s*/.test(brute), raison = brute.replace(/^Claude\s*:\s*/, "");
+  const qui = parClaude ? "proposé par Claude Code" : "proposé d’après tes choix passés";
+  return `Projet « ${esc(d.projet)} » ${qui}${raison ? ` : ${esc(raison)}` : ""}.`;
 }
 function presents(d) { return d.participants.length ? d.participants.join(", ") : [...new Set(d.tours.map(t => t.nom))].join(", "); }
 function compteRendu(d) {

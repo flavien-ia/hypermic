@@ -276,7 +276,7 @@ def _proposer_par_claude(dossier):
     from . import claude_code
     if claude_code.choix() is not True:
         return None
-    projets = {}
+    projets, gens = {}, {}
     for mois, v in visios():
         if v == dossier:
             continue
@@ -286,9 +286,12 @@ def _proposer_par_claude(dossier):
             continue
         if ev.get("projet") and not ev.get("projet_auto"):
             projets.setdefault(ev["projet"], []).append(v.name.split(" - ", 1)[-1])
+            gens.setdefault(ev["projet"], []).extend(
+                p for p in (ev.get("participants_agenda") or []) + (ev.get("voix") or [])
+                if p and not re.match(r"(Interlocuteur|Voix) \d+$", str(p)))
     texte = (dossier / TRANSCRIPTION).read_text(encoding="utf-8")
     corps = re.sub(r"^---\r?\n.*?\r?\n---\r?\n", "", texte, count=1, flags=re.S)
-    return claude_code.proposer(entete(texte), corps, projets)
+    return claude_code.proposer(entete(texte), corps, projets, gens_projets=gens)
 
 
 def classer_nouvelle(dossier):

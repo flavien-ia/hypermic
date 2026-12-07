@@ -32,10 +32,15 @@ CONSIGNES = (
     "Tu ranges les visios d'une personne dans ses projets. On te donne une visio (titre, "
     "application, participants, début de la transcription) et la liste de ses projets, chacun "
     "avec quelques titres de visios déjà classées dedans. Choisis le projet dont parle la visio, "
-    "seulement parmi ceux de la liste, écrit exactement pareil. Si aucun ne correspond "
-    "clairement, choisis aucun : mieux vaut ne rien proposer que se tromper. Réponds uniquement "
-    'par un objet JSON : {"projet": "<nom exact, ou chaîne vide>", "raison": "<pourquoi, en '
-    'quinze mots au plus, en français>"}.'
+    "seulement parmi ceux de la liste, écrit exactement pareil. Un projet est une affaire précise "
+    "(un client, une mission, un produit), pas un thème : un mot de son nom qui revient dans la "
+    "visio ne suffit jamais. Il faut un lien concret : des personnes ou une organisation qu'on "
+    "retrouve dans les visios du projet, ou le projet désigné comme tel dans la conversation. Une "
+    "visio avec des gens et une organisation qu'aucun projet ne connaît n'en a pas. Si aucun ne "
+    "correspond clairement, choisis aucun : mieux vaut ne rien proposer que se tromper. Réponds uniquement "
+    'par un objet JSON : {"projet": "<nom exact, ou chaîne vide>", "raison": "<ce qui rattache '
+    'la visio à ce projet, en une phrase de quinze mots au plus, en français, sans répéter le nom '
+    'du projet>"}.'
 )
 
 
@@ -80,7 +85,7 @@ def _commande(chemin):
                    "--output-format", "json", "--system-prompt", CONSIGNES]
 
 
-def _demande(entete, corps, projets):
+def _demande(entete, corps, projets, gens_projets=None):
     lignes = ["## La visio", f"Titre : {entete.get('reunion') or entete.get('titre') or ''}",
               f"Application : {entete.get('application') or ''}"]
     gens = [p for p in (entete.get("participants_agenda") or []) + (entete.get("voix") or []) if p]
@@ -89,6 +94,9 @@ def _demande(entete, corps, projets):
     lignes += ["", "Début de la transcription :", corps[:EXTRAIT], "", "## Ses projets"]
     for nom, titres in projets.items():
         lignes.append(f"- {nom}" + (f" (par exemple : {' ; '.join(list(dict.fromkeys(titres))[:4])})" if titres else ""))
+        connus = list(dict.fromkeys((gens_projets or {}).get(nom) or []))[:12]
+        if connus:
+            lignes.append(f"  Personnes de ses visios : {', '.join(connus)}")
     return "\n".join(lignes)
 
 
@@ -101,8 +109,9 @@ def _lire_reponse(sortie):
     return json.loads(texte[debut:fin + 1])
 
 
-def proposer(entete, corps, projets, executer=subprocess.run):
-    """Rend (projet, raison) ou None. `projets` : {nom: [titres de visios classées]}."""
+def proposer(entete, corps, projets, executer=subprocess.run, gens_projets=None):
+    """Rend (projet, raison) ou None. `projets` : {nom: [titres de visios classées]} ;
+    `gens_projets` : {nom: [participants et voix de ces visios]}, pour juger sur les personnes."""
     if not projets or choix() is not True:
         return None
     chemin = trouver()
@@ -114,7 +123,7 @@ def proposer(entete, corps, projets, executer=subprocess.run):
         options["creationflags"] = subprocess.CREATE_NO_WINDOW
     try:
         with tempfile.TemporaryDirectory(prefix="hypermic-claude-") as vide:
-            r = executer(_commande(chemin), input=_demande(entete, corps, projets), capture_output=True,
+            r = executer(_commande(chemin), input=_demande(entete, corps, projets, gens_projets), capture_output=True,
                          text=True, encoding="utf-8", timeout=DELAI, cwd=vide, **options)
         if r.returncode != 0:
             log.warning("Classement par Claude Code : échec (code %s) %s", r.returncode,
