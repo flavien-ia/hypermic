@@ -7,7 +7,8 @@ violet, de gauche à droite), celles du fond des boutons Hypervibe. Le même des
       veille         barres grises immobiles, à la forme du logo ;
       pause          barres grises aplaties : le démarrage automatique est coupé ;
       enregistrement les barres en couleur bougent comme un égaliseur (images_enregistrement) ;
-      transcription  une vague régulière traverse les barres de gauche à droite (images_transcription).
+      transcription  barres toutes orange, qu'une vague lente traverse de gauche à droite
+                     (images_transcription) : une seule couleur, pour ne pas la confondre avec l'enregistrement.
 Les animations bouclent sans à-coup : chaque mouvement fait un nombre entier de cycles par boucle.
 """
 import math
@@ -18,6 +19,7 @@ COULEURS = [(0xFF, 0x60, 0x40), (0xFF, 0xE5, 0x00), (0x00, 0xC8, 0x96), (0x4B, 0
 NUIT = (0x1A, 0x14, 0x10)
 GRIS = (0xA3, 0x9A, 0x90)          # veille
 GRIS_SOMBRE = (0x63, 0x5B, 0x53)   # pause
+ORANGE = (0xFF, 0x9A, 0x1F)        # transcription
 LOGO = [0.30, 0.52, 0.70, 0.52, 0.30]   # hauteur des barres, en part de la taille de l'image
 PLAT = [0.12] * 5
 
@@ -83,7 +85,7 @@ def images_enregistrement(taille=64):
 
 
 def images_transcription(taille=64):
-    return [ondes(taille, hauteurs_transcription(i / IMAGES)) for i in range(IMAGES)]
+    return [ondes(taille, hauteurs_transcription(i / IMAGES), ORANGE) for i in range(IMAGES)]
 
 
 def image_repos(etat, taille=64):
