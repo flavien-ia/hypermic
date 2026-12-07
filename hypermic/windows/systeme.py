@@ -36,12 +36,31 @@ def avant_icone():
     pass
 
 
-def apres_icone(icone):
-    pass
+def apres_icone(icone, double_clic=None):
+    """Double-clic sur l'icône : `double_clic` (la page Mes visios). Le simple clic gauche ne fait
+    plus rien : pystray y lançait l'action par défaut, et un clic de trop arrêtait un enregistrement.
+    Le clic droit ouvre toujours le menu."""
+    from pystray._util import win32 as w
+    WM_LBUTTONDBLCLK = 0x0203
+    origine = icone._message_handlers.get(w.WM_NOTIFY)
+    if origine is None:
+        return
+
+    def notifier_clic(wparam, lparam):
+        if lparam == WM_LBUTTONDBLCLK:
+            if double_clic:
+                double_clic()
+            return 0
+        if lparam == w.WM_LBUTTONUP:
+            return 0
+        return origine(wparam, lparam)
+
+    icone._message_handlers[w.WM_NOTIFY] = notifier_clic
 
 
 def relancer_apres_maj():
-    """Lance la nouvelle instance, qui attend la fin de celle-ci pour installer la mise à jour.
+    """Lance la nouvelle instance, qui attend la fin de celle-ci (et installe la mise à jour s'il y en a une).
+    Sert aussi à « Relancer », dans le menu.
 
     Détachée de tout : ni console, ni lien avec la tâche planifiée qui a lancé l'outil."""
     import subprocess

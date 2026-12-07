@@ -87,14 +87,16 @@ class App:
     def _menu(self):
         M = pystray.MenuItem
         return pystray.Menu(
-            M(lambda i: self._statut(), None, enabled=False),
+            # Ce que fait l'outil en ce moment : une information, pas un bouton.
+            M(lambda i: "État : " + self._statut()[:1].lower() + self._statut()[1:], None, enabled=False),
             pystray.Menu.SEPARATOR,
             M("Démarrer l'enregistrement", self._demarrer_manuel, visible=lambda i: self.enr is None),
-            M("Arrêter et transcrire", self._arreter_manuel, visible=lambda i: self.enr is not None, default=True),
+            M("Arrêter et transcrire", self._arreter_manuel, visible=lambda i: self.enr is not None),
             M("Annuler cet enregistrement", self._annuler, visible=lambda i: self.enr is not None),
-            pystray.Menu.SEPARATOR,
             M("Démarrage automatique", self._basculer_auto, checked=lambda i: self.auto),
-            M("Mes visios", self._ouvrir_vue),
+            pystray.Menu.SEPARATOR,
+            # L'action par défaut (en gras) : celle du double-clic sur l'icône, sous Windows.
+            M("Mes visios", self._ouvrir_vue, default=True),
             M("Ouvrir le dossier des transcriptions", lambda: systeme.ouvrir(config.SORTIE)),
             M("Ouvrir le dossier de dépôt (« A transcrire »)", lambda: systeme.ouvrir(config.DEPOT)),
             M("Retenter les transcriptions en attente", self._retenter,
@@ -104,6 +106,7 @@ class App:
                                                      if self.maj_prete else ""), None, enabled=False),
             M("Rechercher une mise à jour", lambda: self.chercher_maj.set(),
               visible=lambda i: miseajour.actives()[0] and not self.maj_prete),
+            M("Relancer", self._relancer),
             M("Quitter", self._quitter),
         )
 
@@ -275,6 +278,16 @@ class App:
         log.info("Arrêt de %s demandé (Quitter) : il ne sera pas relancé avant la prochaine ouverture de session", config.NOM_OUTIL)
         if self.enr:
             self._arreter(raison="Quitter")
+        self.icone.stop()
+
+    def _relancer(self, *_):
+        """Ferme l'outil et le relance aussitôt (un enregistrement en cours est d'abord arrêté et
+        mis en file de transcription). Même chemin que la relance après une mise à jour : Windows,
+        une nouvelle instance qui attend la fin de celle-ci ; Mac, le LaunchAgent sur le code 75."""
+        log.info("Relance de %s demandée depuis le menu", config.NOM_OUTIL)
+        if self.enr:
+            self._arreter(raison="Relancer")
+        self.code_sortie = systeme.relancer_apres_maj()
         self.icone.stop()
 
     # ----- surveillance du micro -----
@@ -627,7 +640,7 @@ class App:
 
         def setup(i):
             i.visible = True
-            systeme.sur_le_fil_principal(lambda: systeme.apres_icone(i))
+            systeme.sur_le_fil_principal(lambda: systeme.apres_icone(i, double_clic=self._ouvrir_vue))
             if resultat_maj:
                 self._annoncer_maj(resultat_maj)
 

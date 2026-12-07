@@ -61,8 +61,9 @@ def avant_icone():
         log.exception("Place de l'icône impossible à régler")
 
 
-def apres_icone(icone):
-    """Donne un nom à l'icône : macOS lit alors la place retenue sous ce nom (fil principal)."""
+def apres_icone(icone, double_clic=None):
+    """Donne un nom à l'icône : macOS lit alors la place retenue sous ce nom (fil principal).
+    Sur Mac, un clic ouvre le menu (pas de double-clic dans la barre des menus) : `double_clic` est ignoré."""
     try:
         icone._status_item.setAutosaveName_(NOM_ICONE)
     except Exception:
