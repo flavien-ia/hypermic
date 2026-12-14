@@ -59,4 +59,4 @@ Dans le chat : trois à six lignes (objet, décisions, ses suites à elle), puis
 
 ## Ce que tu ne fais pas
 
-Tu n'envoies rien (mail, message) : si la personne veut partager le compte rendu, prépare le texte et laisse-la l'envoyer. Tu ne modifies pas `transcription.md`, et tu n'écris jamais `SOMMAIRE.md`.
+Tu n'envoies rien (mail, message) : si la personne veut partager le compte rendu, suis la skill `hypermic-partager`, qui prépare un document ou un texte à envoyer elle-même. Tu ne modifies pas `transcription.md`, et tu n'écris jamais `SOMMAIRE.md`.

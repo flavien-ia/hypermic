@@ -17,6 +17,9 @@ on:
       - "scripts/essai_maj.py"
       - "scripts/essai_rangement.py"
       - "scripts/essai_claude.py"
+      - "scripts/essai_partage.py"
+      - "scripts/partager.py"
+      - ".claude/skills/**"
       - "uv.lock"
       - ".github/workflows/mac.yml"
   workflow_dispatch:
@@ -100,6 +103,9 @@ jobs:
 
       - name: Classement par Claude Code (faux Claude)
         run: uv run python scripts/essai_claude.py
+
+      - name: Partage d'une visio et fiches des skills
+        run: uv run python scripts/essai_partage.py
 
       - name: Mélange et archivage audio (ffmpeg, sans ElevenLabs)
         run: |

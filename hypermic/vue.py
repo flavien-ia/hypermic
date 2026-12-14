@@ -11,6 +11,9 @@ Ce qu'il sert :
   GET  /api/visio?id=          une visio : en-tête, tours de parole, compte rendu
   GET  /api/recherche?q=       les passages des transcriptions qui contiennent ces mots
   GET  /api/bilan?nom=         un compte rendu de projet ou de mois (dossier « Comptes rendus »)
+  GET  /api/skills             les fiches des skills de HyperMic (DOC.fr.md), par rubrique
+  GET  /api/partage?id=&cr=&texte=   le texte à coller d'une visio (cr=1 : compte rendu, texte=1 : transcription)
+  GET  /partage.docx?id=&cr=&texte=  la même chose en document Word, à télécharger
   GET  /audio?id=              le son, avec les requêtes partielles (Range) pour se déplacer
   POST /api/projet             {id, projet} : le projet de la visio (champ de l'en-tête)
   POST /api/titre              {id, titre} : renomme la visio (dossier et titre du texte)
@@ -33,10 +36,15 @@ import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import claude_code, config, rangement
+from . import claude_code, config, partage, rangement
 
 log = logging.getLogger("hypermic")
 PAGE = config.RACINE / "hypermic" / "vue" / "index.html"
+SKILLS = config.RACINE / ".claude" / "skills"
+# L'ordre des fiches dans la page ; une skill qui n'est pas citée va dans « Autres skills ».
+RUBRIQUES = [("Par où commencer", ["hypermic"]),
+             ("Faire un compte rendu", ["hypermic-cr-visio", "hypermic-cr-projet", "hypermic-cr-mois"]),
+             ("Partager", ["hypermic-partager"])]
 TOUR = re.compile(r"^\*\*(.+?)\*\* \((\d+):(\d\d):(\d\d)\) : (.*)$")
 POLICES = {f.name: f for f in (PAGE.parent / "polices").glob("*.woff2")}  # liste fermée : aucun autre chemin n'est servi
 TYPES_AUDIO = {".opus": "audio/ogg", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav"}
@@ -120,8 +128,27 @@ def visio(id_):
     v = _dossier(id_)
     texte = (v / rangement.TRANSCRIPTION).read_text(encoding="utf-8")
     cr = v / rangement.COMPTE_RENDU
-    return {**_resume(id_, v), "tours": _tours(texte),
+    return {**_resume(id_, v), "tours": _tours(texte), "langue": rangement.entete(texte[:4000]).get("langue") or "",
             "compte_rendu_texte": cr.read_text(encoding="utf-8") if cr.is_file() else ""}
+
+
+def a_partager(params):
+    """Ce que la page demande de partager : compte rendu, transcription, ou les deux."""
+    d = visio(params.get("id", [""])[0])
+    try:
+        return d, partage.preparer(d, compte_rendu=params.get("cr", ["0"])[0] == "1",
+                                   transcription=params.get("texte", ["0"])[0] == "1")
+    except partage.RienAPartager as e:
+        raise ErreurVue(str(e))
+
+
+def skills():
+    """Les fiches des skills livrées avec l'outil : le DOC.fr.md posé à côté de chaque SKILL.md."""
+    fiches = {f.parent.name: f.read_text(encoding="utf-8") for f in sorted(SKILLS.glob("hypermic*/DOC.fr.md"))}
+    rangees = {n for _, noms in RUBRIQUES for n in noms}
+    rubriques = RUBRIQUES + [("Autres skills", [n for n in fiches if n not in rangees])]
+    return {"rubriques": [{"titre": titre, "skills": [{"nom": n, "markdown": fiches[n]} for n in noms if n in fiches]}
+                          for titre, noms in rubriques if any(n in fiches for n in noms)]}
 
 
 def recherche(q):
@@ -355,6 +382,12 @@ class _Requete(BaseHTTPRequestHandler):
                 self._json(bilan(params.get("nom", [""])[0]))
             elif url.path == "/api/vocabulaire":
                 self._json(vocabulaire())
+            elif url.path == "/api/skills":
+                self._json(skills())
+            elif url.path == "/api/partage":
+                self._json({"texte": partage.texte(a_partager(params)[1])})
+            elif url.path == "/partage.docx":
+                self._document(params)
             elif url.path == "/audio":
                 self._audio(params.get("id", [""])[0])
             else:
@@ -396,6 +429,19 @@ class _Requete(BaseHTTPRequestHandler):
         except Exception as e:
             log.exception("Page Mes visios : erreur sur %s", url.path)
             self._json({"erreur": str(e)[:200]}, 500)
+
+    def _document(self, params):
+        d, p = a_partager(params)
+        corps = partage.docx(p)
+        nom = partage.nom_fichier(p, d["date"])
+        self.send_response(200)
+        self.send_header("Content-Type", partage.TYPE_DOCX)
+        self.send_header("Content-Length", str(len(corps)))
+        self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(nom, safe=""))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(corps)
+        log.info("Document à partager préparé : %s (page Mes visios)", nom)
 
     def _audio(self, id_):
         f = _audio(_dossier(id_))

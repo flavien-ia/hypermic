@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Mes visios · HyperMic</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='9 9 82 82'%3E%3Ccircle cx='50' cy='50' r='41' fill='%231A1410'/%3E%3Crect x='19.75' y='35' width='8.5' height='30' rx='4.25' fill='%23FF6040'/%3E%3Crect x='32.75' y='24' width='8.5' height='52' rx='4.25' fill='%23FFE500'/%3E%3Crect x='45.75' y='15' width='8.5' height='70' rx='4.25' fill='%2300C896'/%3E%3Crect x='58.75' y='24' width='8.5' height='52' rx='4.25' fill='%234B7BFF'/%3E%3Crect x='71.75' y='35' width='8.5' height='30' rx='4.25' fill='%238B5CF6'/%3E%3C/svg%3E">
 <style>
   /* Le design system Hypervibe (C:/DEV/hypervibe.fr/src/lib/design/tokens.ts), densité « app ».
      Crème, pas de mode sombre ; ce qui flotte au-dessus de la page (menu, fenêtre, message) est en nuit. */
@@ -60,11 +61,14 @@
   .coche .case { width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--bordure-forte); display: inline-flex; align-items: center; justify-content: center; color: transparent; transition: background-color 150ms ease; }
   .coche[aria-checked="true"] { color: var(--texte); font-weight: 600; }
   .coche[aria-checked="true"] .case { background: var(--texte); border-color: var(--texte); color: var(--fond); }
-  /* Le pied de la colonne : les réglages. */
-  .pied { padding: 8px; border-top: 1px solid var(--bordure); }
-  .pied button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--gris); transition: background-color 150ms ease; }
-  .pied button:hover { background: rgba(234, 230, 219, 0.5); color: var(--texte); }
-  .pied button[aria-pressed="true"] { background: var(--creux); color: var(--texte); font-weight: 600; }
+  /* Les deux pages annexes, en icônes à droite du titre ; leur nom s'affiche au survol. */
+  .tete { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .annexes { display: flex; gap: 4px; }
+  .annexes button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; color: var(--gris); transition: background-color 150ms ease; }
+  .annexes button:hover { background: var(--creux); color: var(--texte); }
+  .annexes button[aria-pressed="true"] { background: var(--texte); color: var(--fond); }
+  .annexes .bulle { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; padding: 6px 10px; border-radius: 8px; background: var(--nuit); color: var(--fond); font-size: 13px; font-weight: 500; line-height: 1.3; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 150ms ease; }
+  .annexes button:hover .bulle, .annexes button:focus-visible .bulle { opacity: 1; visibility: visible; }
   .liste { flex: 1; overflow-y: auto; padding: 0 8px 32px; }
   .groupe { position: sticky; top: 0; z-index: 1; background: var(--surface); padding: 16px 12px 8px; display: flex; align-items: center; gap: 8px; color: var(--gris); }
   .groupe .nb { font-size: 13px; }
@@ -101,7 +105,7 @@
   .titre:focus { background: var(--surface); box-shadow: 0 0 0 1px var(--corail), 0 0 0 2px var(--jaune), 0 0 0 3px var(--turquoise), 0 0 0 4px var(--bleu), 0 0 0 5px var(--violet); }
   .meta { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--gris); font-size: 14px; }
   .meta span { display: inline-flex; align-items: center; gap: 8px; }
-  .actions { position: relative; display: flex; align-items: center; gap: 8px; margin: 16px 0 32px; }
+  .actions { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0 32px; }
   .bouton { position: relative; overflow: hidden; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; white-space: nowrap; }
   .bouton.contour { border: 1px solid var(--texte); transition: color 0.3s ease, border-color 0.3s ease; }
   .bouton.contour::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--arc); transform: translateX(-100%); transition: transform 0.4s ease; }
@@ -141,6 +145,19 @@
   .document li { margin: 4px 0; }
   .document a { color: var(--texte); font-weight: 600; text-decoration: underline; text-decoration-color: var(--bordure-forte); text-underline-offset: 4px; }
   .document a:hover { text-decoration-color: var(--violet); text-decoration-thickness: 2px; }
+  .document ol { margin: 0 0 16px; padding-left: 24px; }
+  .document li > ul { margin: 4px 0 8px; }
+  .document code { font-family: var(--mono); font-size: 0.92em; background: var(--creux); padding: 1px 6px; border-radius: 6px; }
+
+  /* ── Les skills ── */
+  .chercher-skill { width: 100%; max-width: 560px; min-height: 40px; margin: 24px 0 8px; padding: 8px 12px; border: 1px solid var(--bordure-forte); border-radius: 8px; background: var(--surface); color: var(--texte); font: inherit; }
+  .chercher-skill::placeholder { color: var(--gris); }
+  .rubrique-skills { margin: 24px 0 12px; font: 800 20px/1.25 var(--titre); letter-spacing: -0.01em; }
+  .cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .carte { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--bordure); border-radius: 12px; background: var(--surface); text-align: left; transition: border-color 150ms ease, background-color 150ms ease; }
+  .carte:hover { border-color: var(--texte); }
+  .carte .commande { font-family: var(--mono); font-size: 14px; font-weight: 700; color: #6F35F4; overflow-wrap: anywhere; }
+  .carte .phrase { font-size: 14px; line-height: 1.5; color: var(--gris); }
   .encart { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border-radius: 12px; background: rgba(75, 123, 255, 0.15); max-width: 72ch; }
   .encart .ic-wrap { color: var(--bleu-encre); margin-top: 2px; }
   .encart p { margin: 0; }
@@ -186,7 +203,25 @@
   .fenetre { width: 420px; max-width: 100%; padding: 24px; border-radius: 20px; border: 1px solid var(--nuit-bordure); background: var(--nuit); color: var(--fond); box-shadow: var(--ombre-flottante); }
   .fenetre h2 { margin: 0 0 8px; font: 800 20px/1.25 var(--titre); letter-spacing: -0.01em; }
   .fenetre p { margin: 0 0 24px; color: var(--gris-nuit); }
-  .fenetre .boutons { display: flex; justify-content: flex-end; gap: 8px; }
+  .fenetre .boutons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .fenetre .choix-partage { display: flex; flex-direction: column; gap: 4px; margin: 0 0 16px; }
+  .fenetre .choix-partage label { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 8px; border-radius: 8px; cursor: pointer; }
+  .fenetre .choix-partage label:hover { background: rgba(250, 248, 245, 0.08); }
+  .fenetre .choix-partage label.indisponible { color: var(--gris-nuit); cursor: default; background: none; }
+  .fenetre .choix-partage input { width: 18px; height: 18px; accent-color: var(--turquoise); cursor: inherit; }
+  .fenetre .petit { font-size: 13px; line-height: 1.5; }
+  .bouton.plein { background: var(--fond); color: var(--texte); }
+  .bouton.plein:hover { background: var(--creux); }
+  .bouton:disabled { opacity: 0.4; cursor: default; pointer-events: none; }
+  .fenetre.partage { width: 500px; }
+  .fenetre.fiche { color-scheme: dark; width: 720px; max-height: calc(100vh - 32px); overflow-y: auto; padding: 0 24px 24px; }
+  .fiche-tete { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 16px; margin: 0 -24px; padding: 16px 24px; background: var(--nuit); }
+  .fiche-tete h2 { flex: 1; min-width: 0; margin: 0; font: 700 18px/1.3 var(--mono); letter-spacing: 0; color: #B79CFF; overflow-wrap: anywhere; }
+  .fiche .document { max-width: none; font-size: 15px; }
+  .fiche .document p, .fiche .document li { color: var(--fond); }
+  .fiche .document p { margin: 0 0 12px; }
+  .fiche .document h2 { font-size: 17px; margin: 24px 0 8px; }
+  .fiche .document code { background: rgba(250, 248, 245, 0.12); }
   .message { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); padding: 16px; border-radius: 20px; border: 1px solid var(--nuit-bordure); background: var(--nuit); color: var(--fond); box-shadow: var(--ombre-flottante); font-size: 14px; }
 
   .retour { display: none; margin-bottom: 16px; }
@@ -210,7 +245,11 @@
 <div class="app" id="app">
   <aside class="cote">
     <div class="entete">
-      <div class="marque"><h1>Mes visios</h1><span class="total" id="total"></span></div>
+      <div class="tete"><div class="marque"><h1>Mes visios</h1><span class="total" id="total"></span></div>
+        <div class="annexes">
+          <button id="skills" aria-pressed="false" aria-label="Skills pour Claude Code"><span id="ic-skills"></span><span class="bulle" aria-hidden="true">Skills pour Claude Code</span></button>
+          <button id="vocabulaire" aria-pressed="false" aria-label="Vocabulaire de la transcription"><span id="ic-vocabulaire"></span><span class="bulle" aria-hidden="true">Vocabulaire de la transcription</span></button>
+        </div></div>
       <label class="champ"><span id="ic-recherche"></span>
         <input id="recherche" type="search" placeholder="Titre, personne, mot prononcé…" autocomplete="off" aria-label="Chercher dans les visios"></label>
       <div class="filtres">
@@ -222,7 +261,6 @@
       </div>
     </div>
     <nav class="liste" id="liste" aria-label="Visios"></nav>
-    <div class="pied"><button id="vocabulaire" aria-pressed="false" title="Les mots que la transcription doit écrire juste"><span id="ic-vocabulaire"></span>Vocabulaire de la transcription</button></div>
   </aside>
   <main class="vue" id="vue"></main>
 </div>
@@ -240,7 +278,7 @@ const TEINTES = [
 // Les noms des voix dans une transcription : dix encres bien distinctes, lisibles (contraste 4,5 au moins)
 // sur le fond crème comme sur le fond du passage en cours d'écoute.
 const VOIX = ["#6F35F4", "#007155", "#0B4CFF", "#C70024", "#A84200", "#7A6400", "#006C8F", "#A3159E", "#7A4A2A", "#1A1410"];
-const etat = { visios: [], projets: [], bilans: [], vue: localStorage.getItem("hm-vue") || "mois", aTraiter: localStorage.getItem("hm-a-traiter") === "1", q: "", trouves: null, choix: null, detail: null, onglet: null, page: null, vocabulaire: null };
+const etat = { visios: [], projets: [], bilans: [], vue: localStorage.getItem("hm-vue") || "mois", aTraiter: localStorage.getItem("hm-a-traiter") === "1", q: "", trouves: null, choix: null, detail: null, onglet: null, page: null, vocabulaire: null, skills: null };
 
 // ----- outils -----
 const $ = (s, r = document) => r.querySelector(s);
@@ -279,13 +317,15 @@ function message(texte, statut = "erreur") {
   const couleur = statut === "erreur" ? "#FF6040" : "#00C896";
   const m = document.createElement("div"); m.className = "message"; m.setAttribute("role", statut === "erreur" ? "alert" : "status");
   m.innerHTML = `<span style="color:var(--fond)">${ic(statut === "erreur" ? "erreur" : "succes", 24, couleur)}</span><span>${esc(texte)}</span>`;
-  document.body.appendChild(m); setTimeout(() => m.remove(), 4000);
+  document.body.appendChild(m); setTimeout(() => m.remove(), Math.max(4000, texte.length * 70));
 }
 async function api(chemin, corps) {
   const r = await fetch(chemin + (chemin.includes("?") ? "&" : "?") + "j=" + encodeURIComponent(J), corps ? {
     method: "POST", headers: { "Content-Type": "application/json", "X-Jeton": J }, body: JSON.stringify(corps)
   } : { headers: { "X-Jeton": J } });
   const d = await r.json().catch(() => ({}));
+  // La page est relue à chaque ouverture, le programme non : plus récente que lui, elle demande ce qu'il ne connaît pas encore.
+  if (r.status === 404 && d.erreur === "inconnu") throw new Error("HyperMic a changé depuis son démarrage. Relance-le (clic droit sur son icône, « Relancer »), puis rouvre cette page.");
   if (!r.ok) throw new Error(d.erreur || "erreur " + r.status);
   return d;
 }
@@ -341,6 +381,7 @@ function dessinerListe() {
   $("#parMois").setAttribute("aria-checked", etat.vue === "mois");
   $("#parProjet").setAttribute("aria-checked", etat.vue === "projet");
   $("#vocabulaire").setAttribute("aria-pressed", etat.page === "vocabulaire");
+  $("#skills").setAttribute("aria-pressed", etat.page === "skills");
   $("#aTraiter").setAttribute("aria-checked", etat.aTraiter);
   const visios = etat.visios.filter(correspond);
   const reste = etat.visios.filter(v => !v.traitee).length;
@@ -396,6 +437,7 @@ function dessinerVisio() {
       <button class="bouton contour" id="projet" aria-haspopup="menu">${d.projet ? `<span class="point" style="background:${teinte(d.projet).vive}"></span>${esc(d.projet)}` : "Choisir un projet"}${ic("bas", 16)}</button>
       ${d.traitee ? `<button class="bouton fait" id="traitee" title="Remettre à traiter">${ic("coche", 16)}Traitée le ${esc(jourCourt(d.traitee))}</button>`
         : `<button class="bouton contour" id="traitee" title="Tu l’as lue et tu en as rangé ce qui compte">${ic("coche", 16)}Marquer comme traitée</button>`}
+      <button class="bouton contour" id="partager" title="Un document ou un texte à envoyer toi-même">${ic("envoyer", 16)}Partager</button>
       <button class="bouton danger-discret" id="supprimer">${ic("supprimer", 16)}Supprimer</button>
     </div>
     ${d.projet_auto ? `<div class="proposition"><span class="ic-wrap">${ic("etincelle", 16, "#FFE500")}</span>
@@ -424,7 +466,7 @@ function compteRendu(d) {
   if (d.compte_rendu_texte) return `<div class="document">${markdown(d.compte_rendu_texte, d.id)}</div>`;
   return `<div class="encart"><span class="ic-wrap">${ic("info", 20)}</span><div>
     <p><strong>Pas encore de compte rendu pour cette visio.</strong></p>
-    <p>Dans Claude Code, tape <code>/hypermic</code> puis choisis « Le compte rendu d’une visio ».</p></div></div>`;
+    <p>Dans Claude Code, tape <code>/hypermic</code> puis choisis « Le compte rendu d’une visio ». <button class="lien" data-fiche="hypermic-cr-visio">Voir ce que fait cette skill</button></p></div></div>`;
 }
 function transcription(d) {
   if (!d.tours.length) return `<div class="encart"><span class="ic-wrap">${ic("info", 20)}</span><p>Transcription vide.</p></div>`;
@@ -493,15 +535,27 @@ function markdown(texte, id) {
       const m = lien.match(/(\d{4}-\d{2}\/[^/]+)\/(transcription|compte-rendu)\.md$/);
       return m ? `<a href="#" data-lien="${esc(m[1])}">${t}</a>` : t;
     });
-  let html = "", liste = false;
+  // Listes à puces ou numérotées, une liste en retrait rentrant dans l'élément qui la précède. Une ligne
+  // vide ne ferme pas une liste : les étapes numérotées sont souvent séparées par une ligne vide.
+  let html = ""; const listes = [];  // [{ balise, retrait }], la plus profonde à la fin
+  const fermer = retrait => { while (listes.length && listes.at(-1).retrait > retrait) html += `</li></${listes.pop().balise}>`; };
   for (const ligne of texte.replace(/^---[\s\S]*?\n---\n/, "").split(/\r?\n/)) {
-    const h = ligne.match(/^(#{1,3})\s+(.*)$/), li = ligne.match(/^\s*[-*]\s+(.*)$/);
-    if (!li && liste) { html += "</ul>"; liste = false; }
-    if (h) html += `<h${h[1].length}>${enLigne(h[2])}</h${h[1].length}>`;
-    else if (li) { if (!liste) { html += "<ul>"; liste = true; } html += `<li>${enLigne(li[1])}</li>`; }
-    else if (ligne.trim()) html += `<p>${enLigne(ligne)}</p>`;
+    if (!ligne.trim()) continue;
+    const h = ligne.match(/^(#{1,3})\s+(.*)$/), li = ligne.match(/^(\s*)(?:[-*]|(\d+)[.)])\s+(.*)$/);
+    if (li) {
+      const retrait = li[1].length, balise = li[2] ? "ol" : "ul";
+      fermer(retrait);
+      if (listes.length && listes.at(-1).retrait === retrait && listes.at(-1).balise !== balise) html += `</li></${listes.pop().balise}>`;
+      if (listes.length && listes.at(-1).retrait === retrait) html += "</li>";
+      else { html += balise === "ol" ? `<ol start="${+li[2]}">` : "<ul>"; listes.push({ balise, retrait }); }
+      html += `<li>${enLigne(li[3])}`;
+      continue;
+    }
+    fermer(-1);
+    html += h ? `<h${h[1].length}>${enLigne(h[2])}</h${h[1].length}>` : `<p>${enLigne(ligne)}</p>`;
   }
-  return html + (liste ? "</ul>" : "");
+  fermer(-1);
+  return html;
 }
 async function ouvrirBilan(nom) {
   etat.choix = null; etat.detail = null; etat.page = "bilan"; dessinerListe(); $("#app").classList.add("lecture");
@@ -515,16 +569,16 @@ async function ouvrirBilan(nom) {
 
 // ----- le vocabulaire de la transcription -----
 async function ouvrirVocabulaire() {
-  if (etat.page === "vocabulaire") return fermerVocabulaire();
-  etat.avantVocabulaire = etat.choix;
+  if (etat.page === "vocabulaire") return fermerAnnexe();
+  if (etat.page !== "skills") etat.avantAnnexe = etat.choix;
   etat.choix = null; etat.detail = null; etat.page = "vocabulaire";
   history.replaceState(null, "", location.pathname + location.search);
   dessinerListe(); $("#app").classList.add("lecture");
   try { etat.vocabulaire = await api("/api/vocabulaire"); if (etat.page === "vocabulaire") dessinerVocabulaire(); }
   catch (e) { etat.page = null; accueil(e.message, "erreur"); }
 }
-function fermerVocabulaire() {
-  const id = etat.avantVocabulaire; etat.page = null; etat.avantVocabulaire = null;
+function fermerAnnexe() {
+  const id = etat.avantAnnexe; etat.page = null; etat.avantAnnexe = null;
   if (id && etat.visios.some(v => v.id === id)) return ouvrir(id);
   $("#app").classList.remove("lecture"); dessinerListe();
   accueil(etat.visios.length ? "Choisis une visio à gauche." : "Tes visios apparaîtront ici après ton prochain appel.");
@@ -564,6 +618,113 @@ function ajouterTerme() {
   poserVocabulaire([...d.termes, terme], "Mot non enregistré");
 }
 document.addEventListener("submit", e => { if (e.target.id === "ajout-terme") { e.preventDefault(); ajouterTerme(); } });
+
+// ----- les skills : ce qu'on peut demander à Claude Code -----
+async function chargerSkills() {
+  if (!etat.skills) etat.skills = (await api("/api/skills")).rubriques.map(r => ({ titre: r.titre, skills: r.skills.map(s => {
+    // La fiche commence par « # /nom » puis une phrase : la carte les montre, la fenêtre aussi.
+    const corps = s.markdown.replace(/\r\n/g, "\n").replace(/^#\s.*\n+/, ""), fin = corps.indexOf("\n\n");
+    return { nom: s.nom, phrase: (fin < 0 ? corps : corps.slice(0, fin)).trim(), corps };
+  }) }));
+  return etat.skills;
+}
+async function ouvrirSkills() {
+  if (etat.page === "skills") return fermerAnnexe();
+  if (etat.page !== "vocabulaire") etat.avantAnnexe = etat.choix;
+  etat.choix = null; etat.detail = null; etat.page = "skills";
+  history.replaceState(null, "", location.pathname + location.search);
+  dessinerListe(); $("#app").classList.add("lecture");
+  try { await chargerSkills(); if (etat.page === "skills") dessinerSkills(); }
+  catch (e) { etat.page = null; dessinerListe(); accueil(e.message, "erreur"); }
+}
+const sansAccents = s => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+const enPhrase = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "$1");
+function dessinerSkills() {
+  $("#vue").innerHTML = `<div class="page">
+    <button class="bouton contour retour" id="retour">${ic("precedent", 16)}Mes visios</button>
+    <div class="surtitre etiquette">Claude Code</div>
+    <h2 class="titre fixe">Skills</h2>
+    <p class="chapeau">Ce que tu peux demander à Claude Code sur tes visios. Tape la commande dans Claude Code, ou dis-le avec tes mots : il choisit la bonne skill. Clique sur une carte pour savoir ce qu’elle fait, étape par étape.</p>
+    <input class="chercher-skill" id="chercher-skill" type="search" placeholder="Chercher une skill (compte rendu, projet, partager…)" autocomplete="off" aria-label="Chercher une skill">
+    <div id="cartes-skills"></div></div>`;
+  dessinerCartes();
+}
+function dessinerCartes() {
+  const q = sansAccents($("#chercher-skill").value.trim());
+  const rubriques = etat.skills.map(r => ({ titre: r.titre, skills: r.skills.filter(s => !q || sansAccents(s.nom + " " + s.corps).includes(q)) })).filter(r => r.skills.length);
+  $("#cartes-skills").innerHTML = rubriques.length ? rubriques.map(r => `<h3 class="rubrique-skills">${esc(r.titre)}</h3><div class="cartes">${r.skills.map(s =>
+    `<button class="carte" data-fiche="${esc(s.nom)}"><span class="commande">/${esc(s.nom)}</span><span class="phrase">${enPhrase(s.phrase)}</span></button>`).join("")}</div>`).join("")
+    : `<p class="note" style="margin-top:24px">Aucune skill ne correspond à cette recherche.</p>`;
+}
+document.addEventListener("input", e => { if (e.target.id === "chercher-skill") dessinerCartes(); });
+async function ouvrirFiche(nom) {
+  try {
+    const s = (await chargerSkills()).flatMap(r => r.skills).find(x => x.nom === nom);
+    if (!s) return message("Fiche introuvable.");
+    const { voile, fermer } = ouvrirFenetre(`<div class="fenetre fiche" role="dialog" aria-modal="true" aria-labelledby="titre-fiche">
+      <div class="fiche-tete"><h2 id="titre-fiche">/${esc(s.nom)}</h2>
+        <button class="bouton nuit" data-copier-commande="/${esc(s.nom)}">${ic("copier", 16)}Copier</button>
+        <button class="bouton nuit" data-fermer aria-label="Fermer">${ic("fermer", 16)}</button></div>
+      <div class="document">${markdown(s.corps)}</div></div>`);
+    $("[data-copier-commande]", voile).onclick = async () => { await copier("/" + s.nom) ? message("Commande copiée : colle-la dans Claude Code.", "succes") : message("Copie impossible : sélectionne la commande à la main."); };
+    $("[data-fermer]", voile).focus(); $("[data-fermer]", voile).onclick = fermer;
+  } catch (e) { message(e.message); }
+}
+// Une fenêtre au-dessus de la page : Échap ou un clic à côté la ferme, et le clavier revient d'où il venait.
+function ouvrirFenetre(html) {
+  const avant = document.activeElement, voile = document.createElement("div"); voile.className = "voile"; voile.innerHTML = html;
+  document.body.appendChild(voile);
+  const fermer = () => { voile.remove(); document.removeEventListener("keydown", clavier); if (avant?.isConnected) avant.focus(); };
+  const clavier = e => {
+    if (e.key === "Escape") fermer();
+    if (e.key !== "Tab") return;
+    const f = [...voile.querySelectorAll("button:not(:disabled), input:not(:disabled)")];
+    if (f.length && (!voile.contains(document.activeElement) || document.activeElement === (e.shiftKey ? f[0] : f.at(-1)))) { e.preventDefault(); (e.shiftKey ? f.at(-1) : f[0]).focus(); }
+  };
+  document.addEventListener("keydown", clavier);
+  voile.addEventListener("click", e => { if (e.target === voile) fermer(); });
+  return { voile, fermer };
+}
+async function copier(texte) {
+  try { await navigator.clipboard.writeText(texte); return true; } catch { /* navigateur qui refuse : l'ancienne façon */ }
+  const z = document.createElement("textarea"); z.value = texte; z.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(z);
+  z.select(); let ok = false; try { ok = document.execCommand("copy"); } catch { /* refusé aussi */ } z.remove(); return ok;
+}
+
+// ----- partager une visio : un document ou un texte, que la personne envoie elle-même -----
+function partagerVisio() {
+  const d = etat.detail, cr = !!d.compte_rendu_texte, tr = d.tours.length > 0;
+  const { voile, fermer } = ouvrirFenetre(`<div class="fenetre partage" role="dialog" aria-modal="true" aria-labelledby="titre-partage"><h2 id="titre-partage">Partager cette visio</h2>
+    <p>Choisis ce que tu partages, puis joins le document ou colle le texte où tu veux. HyperMic n’envoie rien et ne met rien en ligne.</p>
+    <div class="choix-partage">
+      <label${cr ? "" : ` class="indisponible"`}><input type="checkbox" id="avec-cr" ${cr ? "checked" : "disabled"}>Le compte rendu${cr ? "" : " (pas encore fait)"}</label>
+      <label${tr ? "" : ` class="indisponible"`}><input type="checkbox" id="avec-texte" ${tr ? (cr ? "" : "checked") : "disabled"}>La transcription complète${tr ? "" : " (vide)"}</label>
+    </div>
+    <p class="petit">Relis avant d’envoyer : la transcription contient tout ce qui s’est dit, apartés compris. Le projet et les adresses mail des invités n’y figurent pas.</p>
+    <div class="boutons"><button class="bouton nuit" data-fermer>Fermer</button>
+      <button class="bouton nuit" id="copier-texte">${ic("copier", 16)}Copier le texte</button>
+      <button class="bouton plein" id="document-word">${ic("telecharger", 16)}Document Word</button></div></div>`);
+  const requete = () => `id=${encodeURIComponent(d.id)}&cr=${+$("#avec-cr", voile).checked}&texte=${+$("#avec-texte", voile).checked}`;
+  // Le texte est préparé à chaque choix : au clic, la copie se fait sans attendre (le navigateur l'exige).
+  let pret = null;
+  const actualiser = async () => {
+    const rien = !$("#avec-cr", voile).checked && !$("#avec-texte", voile).checked, q = requete();
+    pret = null; $("#document-word", voile).disabled = $("#copier-texte", voile).disabled = true;
+    if (rien) return;
+    try { const r = await api("/api/partage?" + q); if (voile.isConnected && q === requete()) { pret = r.texte; $("#document-word", voile).disabled = $("#copier-texte", voile).disabled = false; } }
+    catch (e) { message(e.message); }
+  };
+  voile.addEventListener("change", actualiser); actualiser();
+  $("[data-fermer]", voile).onclick = fermer; $("[data-fermer]", voile).focus();
+  $("#copier-texte", voile).onclick = async () => {
+    if (await copier(pret)) { fermer(); message("Texte copié : colle-le où tu veux.", "succes"); }
+    else message("Copie impossible : prends plutôt le document Word.");
+  };
+  $("#document-word", voile).onclick = () => {
+    const a = document.createElement("a"); a.href = `/partage.docx?${requete()}&j=${encodeURIComponent(J)}`; a.download = ""; document.body.appendChild(a); a.click(); a.remove();
+    fermer(); message("Document prêt, dans tes téléchargements.", "succes");
+  };
+}
 
 // ----- projet, titre, suppression -----
 function menuProjet() {
@@ -668,6 +829,9 @@ document.addEventListener("click", e => {
   else if (c(".element")) ouvrir(c(".element").dataset.id);
   else if (c("[data-onglet]")) { etat.onglet = c("[data-onglet]").dataset.onglet; dessinerVisio(); }
   else if (c("#vocabulaire")) ouvrirVocabulaire();
+  else if (c("#skills")) ouvrirSkills();
+  else if (c("[data-fiche]")) ouvrirFiche(c("[data-fiche]").dataset.fiche);
+  else if (c("#partager")) { fermerMenu(); partagerVisio(); }
   else if (c("[data-retirer]")) poserVocabulaire(etat.vocabulaire.termes.filter(x => x !== c("[data-retirer]").dataset.retirer), "Retrait non enregistré");
   else if (c("[data-voix]")) saisirVoix(c("[data-voix]"));
   else if (c("[data-saut]")) { const a = $("#audio"); if (a) { a.currentTime = +c("[data-saut]").dataset.saut; a.play().catch(() => {}); } }
@@ -690,7 +854,8 @@ document.addEventListener("focusout", e => { if (e.target.id === "titre") renomm
 
 // ----- démarrage, et mise à jour quand on revient sur la page -----
 $("#ic-recherche").innerHTML = ic("rechercher", 16);
-$("#ic-vocabulaire").innerHTML = ic("modifier", 16);
+$("#ic-vocabulaire").innerHTML = ic("modifier", 20);
+$("#ic-skills").innerHTML = ic("livre", 20);
 $("#case-a-traiter").innerHTML = ic("coche", 12);
 async function charger() {
   try {
