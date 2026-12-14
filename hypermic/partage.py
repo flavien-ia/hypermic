@@ -89,6 +89,15 @@ def nom_fichier(p, jour=""):
     return _nettoyer(f"{p['titre']}")[:80].strip(" .") + (f" - {jour}" if jour else "") + f" - {quoi}.docx"
 
 
+def _en_tete(p):
+    """Date, participants : sauf si le compte rendu commence déjà par eux (c'est son format habituel)."""
+    if p["compte_rendu"]:
+        debut = next((c for g, _, c in _blocs(p["compte_rendu"]) if g != "titre"), "").lower()
+        if len(p["quand"].split(", ")) > 1 and all(m.lower() in debut for m in p["quand"].split(", ")[:2]):
+            return []
+    return [p["quand"]] + (["Participants : " + ", ".join(p["participants"])] if p["participants"] else [])
+
+
 AVIS = f"Transcription automatique, faite par {config.NOM_OUTIL} : quelques mots peuvent être mal transcrits."
 
 
@@ -100,9 +109,7 @@ def _sans_marques(ligne):
 
 
 def texte(p):
-    lignes = [p["titre"], p["quand"]]
-    if p["participants"]:
-        lignes.append("Participants : " + ", ".join(p["participants"]))
+    lignes = [p["titre"], *_en_tete(p)]
     if p["compte_rendu"]:
         lignes.append("")
         for genre, niveau, contenu in _blocs(p["compte_rendu"]):
@@ -198,9 +205,7 @@ def _puces():
 
 def docx(p):
     """Le document Word, en octets."""
-    corps = [_p(_run(p["titre"]), "Title"), _p(_run(p["quand"]), "Subtitle")]
-    if p["participants"]:
-        corps.append(_p(_run("Participants : " + ", ".join(p["participants"])), "Subtitle"))
+    corps = [_p(_run(p["titre"]), "Title")] + [_p(_run(l), "Subtitle") for l in _en_tete(p)]
     if p["compte_rendu"]:
         corps.append(_p(_run("Compte rendu"), "Heading1"))
         for genre, niveau, contenu in _blocs(p["compte_rendu"]):

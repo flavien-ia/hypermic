@@ -10,7 +10,8 @@ Le point d'entrée : dis à Claude ce que tu veux faire de tes visios, il lance 
 ## Comment ça se passe
 
 1. **Ta demande est claire** : Claude lance directement la skill qui convient, sans te poser de question.
-2. **Elle ne l'est pas, ou tu as seulement tapé la commande** : il te propose quatre choix.
+2. **Elle ne l'est pas, ou tu as seulement tapé la commande** : il te propose cinq choix.
+  - Traiter tes visios en attente
   - Le compte rendu d'une visio
   - Le point sur un projet
   - Le bilan d'un mois

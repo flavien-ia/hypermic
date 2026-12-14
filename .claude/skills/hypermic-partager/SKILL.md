@@ -47,4 +47,4 @@ Dans le chat : ce que contient le document, son chemin (en lien), et ce que tu a
 
 ## Ce que tu ne fais pas
 
-Tu n'envoies rien et tu ne mets rien en ligne : c'est la personne qui joint le document ou colle le texte. Si elle te demande ensuite d'écrire le mail, prépare un brouillon qu'elle enverra. Tu ne modifies ni `transcription.md` ni `compte-rendu.md`.
+Tu n'envoies rien et tu ne mets rien en ligne : c'est la personne qui joint le document ou colle le texte. Pour un envoi par mail, indique-lui le bouton « Partager » puis « Par mail » de la visio, dans « Mes visios » : le mail part à son nom, après relecture. Si elle te demande d'écrire le mail, prépare un brouillon qu'elle enverra. Tu ne modifies ni `transcription.md` ni `compte-rendu.md`.

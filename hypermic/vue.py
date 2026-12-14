@@ -21,6 +21,10 @@ Ce qu'il sert :
   POST /api/traitee            {id, traitee} : marque la visio traitée (date du jour) ou à traiter
   POST /api/voix               {id, ancien, nouveau} : renomme une voix dans toute la transcription
   GET  /api/vocabulaire        les termes envoyés à la transcription (ceux de la machine, ceux d'office)
+  GET  /api/mail               l'envoi par mail est-il réglé, et depuis quelle adresse (jamais la clé)
+  GET  /api/mail/suivi?message=   un mail accepté par Brevo a-t-il échoué ensuite
+  POST /api/mail/reglage       {adresse, cle} : envoie un mail d'essai à soi, puis garde ; {oublier: true} : retire
+  POST /api/mail/envoyer       {id, a, objet, texte, word, cr, transcription} : envoie depuis l'adresse de la personne
   POST /api/vocabulaire        {termes} : remplace les termes de la machine (config.json)
   POST /api/claude             {active} : accepter ou refuser le classement par Claude Code
 
@@ -36,13 +40,14 @@ import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import claude_code, config, partage, rangement
+from . import claude_code, config, courriel, partage, rangement
 
 log = logging.getLogger("hypermic")
 PAGE = config.RACINE / "hypermic" / "vue" / "index.html"
 SKILLS = config.RACINE / ".claude" / "skills"
 # L'ordre des fiches dans la page ; une skill qui n'est pas citée va dans « Autres skills ».
 RUBRIQUES = [("Par où commencer", ["hypermic"]),
+             ("Traiter tes visios", ["hypermic-traiter"]),
              ("Faire un compte rendu", ["hypermic-cr-visio", "hypermic-cr-projet", "hypermic-cr-mois"]),
              ("Partager", ["hypermic-partager"])]
 TOUR = re.compile(r"^\*\*(.+?)\*\* \((\d+):(\d\d):(\d\d)\) : (.*)$")
@@ -124,22 +129,69 @@ def _tours(texte):
     return tours
 
 
+def _adresses(e):
+    """[{adresse, nom}] des invités, proposés quand on envoie la visio par mail. Avant la 1.0.10, l'en-tête
+    n'avait que l'adresse des invités sans nom, à la place de leur nom."""
+    connues = e.get("adresses_agenda")
+    connues = dict(connues) if isinstance(connues, dict) else {}
+    for p in e.get("participants_agenda") or []:
+        if p and "@" in p:
+            connues.setdefault(p, "")
+    return [{"adresse": a, "nom": n or ""} for a, n in connues.items() if courriel.ADRESSE.match(a)]
+
+
 def visio(id_):
     v = _dossier(id_)
     texte = (v / rangement.TRANSCRIPTION).read_text(encoding="utf-8")
     cr = v / rangement.COMPTE_RENDU
-    return {**_resume(id_, v), "tours": _tours(texte), "langue": rangement.entete(texte[:4000]).get("langue") or "",
+    e = rangement.entete(texte)
+    return {**_resume(id_, v), "tours": _tours(texte), "langue": e.get("langue") or "", "adresses": _adresses(e),
             "compte_rendu_texte": cr.read_text(encoding="utf-8") if cr.is_file() else ""}
+
+
+def _preparer(id_, cr, transcription):
+    d = visio(id_)
+    try:
+        return d, partage.preparer(d, compte_rendu=cr, transcription=transcription)
+    except partage.RienAPartager as e:
+        raise ErreurVue(str(e))
 
 
 def a_partager(params):
     """Ce que la page demande de partager : compte rendu, transcription, ou les deux."""
-    d = visio(params.get("id", [""])[0])
+    return _preparer(params.get("id", [""])[0], params.get("cr", ["0"])[0] == "1", params.get("texte", ["0"])[0] == "1")
+
+
+def regler_mail(donnees):
     try:
-        return d, partage.preparer(d, compte_rendu=params.get("cr", ["0"])[0] == "1",
-                                   transcription=params.get("texte", ["0"])[0] == "1")
-    except partage.RienAPartager as e:
+        if donnees.get("oublier") is True:
+            return courriel.oublier()
+        return courriel.regler(donnees.get("adresse"), donnees.get("cle"))
+    except courriel.ErreurMail as e:
         raise ErreurVue(str(e))
+
+
+def suivre_mail(message):
+    try:
+        return courriel.suivi(message)
+    except courriel.ErreurMail:
+        return {"echecs": []}  # le suivi est un plus : son échec n'est pas celui du mail
+
+
+def envoyer_mail(donnees):
+    """Le texte part tel que la personne l'a relu ; le Word, s'il est joint, est refait depuis la visio."""
+    v = _dossier(donnees.get("id"))
+    piece = None
+    if donnees.get("word") is True:
+        d, p = _preparer(donnees.get("id"), donnees.get("cr") is True, donnees.get("transcription") is True)
+        piece = (partage.nom_fichier(p, d["date"]), partage.docx(p))
+    try:
+        r = courriel.envoyer(donnees.get("a"), donnees.get("objet"), donnees.get("texte"), piece)
+    except courriel.ErreurMail as e:
+        log.info("Mail pas envoyé pour « %s » (page Mes visios) : %s", v.name, e)
+        raise ErreurVue(str(e))
+    log.info("Visio « %s » envoyée par mail (page Mes visios)%s", v.name, ", avec le document Word" if piece else "")
+    return r
 
 
 def skills():
@@ -234,7 +286,7 @@ def marquer_traitee(id_, traitee):
     f = v / rangement.TRANSCRIPTION
     try:
         if traitee:
-            jour = str(rangement.entete(f.read_text(encoding="utf-8")[:4000]).get("traitee") or date.today().isoformat())
+            jour = str(rangement.entete(f.read_text(encoding="utf-8")[:rangement.ENTETE_MAX]).get("traitee") or date.today().isoformat())
             rangement.poser_champs(f, {"traitee": jour})
         else:
             jour = ""
@@ -384,6 +436,10 @@ class _Requete(BaseHTTPRequestHandler):
                 self._json(vocabulaire())
             elif url.path == "/api/skills":
                 self._json(skills())
+            elif url.path == "/api/mail":
+                self._json(courriel.etat())
+            elif url.path == "/api/mail/suivi":
+                self._json(suivre_mail(params.get("message", [""])[0]))
             elif url.path == "/api/partage":
                 self._json({"texte": partage.texte(a_partager(params)[1])})
             elif url.path == "/partage.docx":
@@ -406,7 +462,9 @@ class _Requete(BaseHTTPRequestHandler):
             return self._refus()
         try:
             n = int(self.headers.get("Content-Length") or 0)
-            donnees = json.loads(self.rfile.read(min(n, 100_000)) or b"{}")
+            if n > 5_000_000:  # une transcription de plusieurs heures, relue avant un envoi, tient largement
+                raise ErreurVue("demande trop longue", 413)
+            donnees = json.loads(self.rfile.read(n) or b"{}")
             if url.path == "/api/projet":
                 self._json(poser_projet(donnees.get("id"), donnees.get("projet")))
             elif url.path == "/api/titre":
@@ -419,6 +477,10 @@ class _Requete(BaseHTTPRequestHandler):
                 self._json(renommer_voix(donnees.get("id"), donnees.get("ancien"), donnees.get("nouveau")))
             elif url.path == "/api/vocabulaire":
                 self._json(poser_vocabulaire(donnees.get("termes")))
+            elif url.path == "/api/mail/reglage":
+                self._json(regler_mail(donnees))
+            elif url.path == "/api/mail/envoyer":
+                self._json(envoyer_mail(donnees))
             elif url.path == "/api/claude":
                 claude_code.poser_choix(donnees.get("active") is True)
                 self._json({"choix": claude_code.choix()})

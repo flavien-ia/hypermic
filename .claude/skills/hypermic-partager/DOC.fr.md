@@ -8,7 +8,7 @@ Prépare une visio à transmettre à quelqu'un : un document Word ou un texte à
 - Tu veux transmettre une réunion à quelqu'un qui n'y était pas
 - Tu ne veux partager qu'un passage (« juste ce qu'on a dit sur le budget »)
 
-Pour partager une visio entière, le bouton « Partager » de la visio, dans Mes visios, fait le même document en deux clics. La skill sert quand tu veux un passage précis ou une relecture avant l'envoi.
+Pour partager une visio entière, le bouton « Partager » de la visio, dans Mes visios, fait le même document en deux clics, et peut l'envoyer par mail. La skill sert quand tu veux un passage précis ou une relecture avant l'envoi.
 
 ## Comment ça se passe
 

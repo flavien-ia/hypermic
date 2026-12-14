@@ -19,6 +19,8 @@ on:
       - "scripts/essai_claude.py"
       - "scripts/essai_partage.py"
       - "scripts/partager.py"
+      - "scripts/traiter.py"
+      - "scripts/essai_mail.py"
       - ".claude/skills/**"
       - "uv.lock"
       - ".github/workflows/mac.yml"
@@ -106,6 +108,9 @@ jobs:
 
       - name: Partage d'une visio et fiches des skills
         run: uv run python scripts/essai_partage.py
+
+      - name: Envoi par mail (faux Brevo) et Trousseau
+        run: uv run python scripts/essai_mail.py
 
       - name: Mélange et archivage audio (ffmpeg, sans ElevenLabs)
         run: |

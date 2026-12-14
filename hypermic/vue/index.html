@@ -213,7 +213,23 @@
   .bouton.plein { background: var(--fond); color: var(--texte); }
   .bouton.plein:hover { background: var(--creux); }
   .bouton:disabled { opacity: 0.4; cursor: default; pointer-events: none; }
-  .fenetre.partage { width: 500px; }
+  .fenetre.partage { width: 560px; max-height: calc(100vh - 32px); overflow-y: auto; color-scheme: dark; }
+  .formulaire { display: flex; flex-direction: column; gap: 12px; margin: 0 0 16px; }
+  .formulaire .ligne-champ { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+  .formulaire input:not([type="checkbox"]), .formulaire select, .formulaire textarea { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid rgba(250, 248, 245, 0.5); border-radius: 8px; background: var(--nuit); color: var(--fond); font: 400 15px/1.5 var(--sans); }
+  .formulaire textarea { min-height: 220px; resize: vertical; font-size: 14px; }
+  .formulaire textarea:focus-visible, .formulaire select:focus-visible { outline: 2px solid var(--turquoise); outline-offset: 2px; }
+  .etapes { margin: 0 0 16px; padding-left: 22px; font-size: 14px; line-height: 1.5; }
+  .etapes li { margin: 6px 0; }
+  .formulaire .case { display: flex; align-items: center; gap: 12px; min-height: 32px; font-size: 14px; cursor: pointer; }
+  .formulaire .case input { width: 18px; height: 18px; accent-color: var(--turquoise); cursor: inherit; }
+  .invites { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -4px; font-size: 13px; color: var(--gris-nuit); }
+  .invites button { max-width: 100%; padding: 4px 10px; border: 1px solid rgba(250, 248, 245, 0.5); border-radius: 999px; color: var(--fond); overflow-wrap: anywhere; }
+  .invites button:hover { background: rgba(250, 248, 245, 0.12); }
+  .invites button[aria-pressed="true"] { background: var(--fond); color: var(--texte); }
+  .fenetre .lien { color: var(--fond); text-decoration-color: var(--gris-nuit); }
+  .fenetre p.erreur-champ { margin: 0 0 16px; padding: 10px 12px; border-radius: 8px; background: rgba(255, 96, 64, 0.2); color: var(--fond); font-size: 14px; }
+  .fenetre p.erreur-champ:empty { display: none; }
   .fenetre.fiche { color-scheme: dark; width: 720px; max-height: calc(100vh - 32px); overflow-y: auto; padding: 0 24px 24px; }
   .fiche-tete { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 16px; margin: 0 -24px; padding: 16px 24px; background: var(--nuit); }
   .fiche-tete h2 { flex: 1; min-width: 0; margin: 0; font: 700 18px/1.3 var(--mono); letter-spacing: 0; color: #B79CFF; overflow-wrap: anywhere; }
@@ -671,18 +687,19 @@ async function ouvrirFiche(nom) {
   } catch (e) { message(e.message); }
 }
 // Une fenêtre au-dessus de la page : Échap ou un clic à côté la ferme, et le clavier revient d'où il venait.
-function ouvrirFenetre(html) {
+// `dehors: false` pour un formulaire : un clic à côté n'efface pas ce qui est écrit.
+function ouvrirFenetre(html, { dehors = true } = {}) {
   const avant = document.activeElement, voile = document.createElement("div"); voile.className = "voile"; voile.innerHTML = html;
   document.body.appendChild(voile);
   const fermer = () => { voile.remove(); document.removeEventListener("keydown", clavier); if (avant?.isConnected) avant.focus(); };
   const clavier = e => {
     if (e.key === "Escape") fermer();
     if (e.key !== "Tab") return;
-    const f = [...voile.querySelectorAll("button:not(:disabled), input:not(:disabled)")];
+    const f = [...voile.querySelectorAll("button:not(:disabled), input:not(:disabled), select, textarea, a[href]")];
     if (f.length && (!voile.contains(document.activeElement) || document.activeElement === (e.shiftKey ? f[0] : f.at(-1)))) { e.preventDefault(); (e.shiftKey ? f.at(-1) : f[0]).focus(); }
   };
   document.addEventListener("keydown", clavier);
-  voile.addEventListener("click", e => { if (e.target === voile) fermer(); });
+  voile.addEventListener("click", e => { if (dehors && e.target === voile) fermer(); });
   return { voile, fermer };
 }
 async function copier(texte) {
@@ -695,23 +712,24 @@ async function copier(texte) {
 function partagerVisio() {
   const d = etat.detail, cr = !!d.compte_rendu_texte, tr = d.tours.length > 0;
   const { voile, fermer } = ouvrirFenetre(`<div class="fenetre partage" role="dialog" aria-modal="true" aria-labelledby="titre-partage"><h2 id="titre-partage">Partager cette visio</h2>
-    <p>Choisis ce que tu partages, puis joins le document ou colle le texte où tu veux. HyperMic n’envoie rien et ne met rien en ligne.</p>
     <div class="choix-partage">
       <label${cr ? "" : ` class="indisponible"`}><input type="checkbox" id="avec-cr" ${cr ? "checked" : "disabled"}>Le compte rendu${cr ? "" : " (pas encore fait)"}</label>
       <label${tr ? "" : ` class="indisponible"`}><input type="checkbox" id="avec-texte" ${tr ? (cr ? "" : "checked") : "disabled"}>La transcription complète${tr ? "" : " (vide)"}</label>
     </div>
     <p class="petit">Relis avant d’envoyer : la transcription contient tout ce qui s’est dit, apartés compris. Le projet et les adresses mail des invités n’y figurent pas.</p>
     <div class="boutons"><button class="bouton nuit" data-fermer>Fermer</button>
-      <button class="bouton nuit" id="copier-texte">${ic("copier", 16)}Copier le texte</button>
-      <button class="bouton plein" id="document-word">${ic("telecharger", 16)}Document Word</button></div></div>`);
+      <button class="bouton nuit" id="copier-texte">${ic("copier", 16)}Copier</button>
+      <button class="bouton nuit" id="document-word">${ic("telecharger", 16)}Word</button>
+      <button class="bouton plein" id="par-mail">${ic("mail", 16)}Par mail</button></div></div>`);
+  const actions = ["#document-word", "#copier-texte", "#par-mail"].map(s => $(s, voile));
   const requete = () => `id=${encodeURIComponent(d.id)}&cr=${+$("#avec-cr", voile).checked}&texte=${+$("#avec-texte", voile).checked}`;
   // Le texte est préparé à chaque choix : au clic, la copie se fait sans attendre (le navigateur l'exige).
   let pret = null;
   const actualiser = async () => {
     const rien = !$("#avec-cr", voile).checked && !$("#avec-texte", voile).checked, q = requete();
-    pret = null; $("#document-word", voile).disabled = $("#copier-texte", voile).disabled = true;
+    pret = null; actions.forEach(b => { b.disabled = true; });
     if (rien) return;
-    try { const r = await api("/api/partage?" + q); if (voile.isConnected && q === requete()) { pret = r.texte; $("#document-word", voile).disabled = $("#copier-texte", voile).disabled = false; } }
+    try { const r = await api("/api/partage?" + q); if (voile.isConnected && q === requete()) { pret = r.texte; actions.forEach(b => { b.disabled = false; }); } }
     catch (e) { message(e.message); }
   };
   voile.addEventListener("change", actualiser); actualiser();
@@ -720,10 +738,116 @@ function partagerVisio() {
     if (await copier(pret)) { fermer(); message("Texte copié : colle-le où tu veux.", "succes"); }
     else message("Copie impossible : prends plutôt le document Word.");
   };
+  $("#par-mail", voile).onclick = () => {
+    const envoi = { id: d.id, titre: d.titre, adresses: d.adresses, a: d.adresses.length === 1 ? d.adresses[0].adresse : "", texte: pret, cr: $("#avec-cr", voile).checked, transcription: $("#avec-texte", voile).checked };
+    fermer(); ecrireMail(envoi);
+  };
   $("#document-word", voile).onclick = () => {
     const a = document.createElement("a"); a.href = `/partage.docx?${requete()}&j=${encodeURIComponent(J)}`; a.download = ""; document.body.appendChild(a); a.click(); a.remove();
     fermer(); message("Document prêt, dans tes téléchargements.", "succes");
   };
+}
+
+// ----- par mail : direct depuis l'adresse de la personne, sinon par sa messagerie -----
+async function ecrireMail(envoi) {
+  let mail;
+  try { mail = await api("/api/mail"); } catch (e) { return message(e.message); }
+  const quoi = envoi.cr && envoi.transcription ? "Compte rendu et transcription" : envoi.cr ? "Compte rendu" : "Transcription";
+  const b = { a: "", objet: `${quoi} : ${envoi.titre}`, word: false, ...envoi };  // au retour du réglage, ce qui était déjà écrit
+  const { voile, fermer } = ouvrirFenetre(`<form class="fenetre partage" role="dialog" aria-modal="true" aria-labelledby="titre-mail" novalidate><h2 id="titre-mail">Envoyer par mail</h2>
+    <p class="petit">${mail.regle ? `Le mail part de <strong>${esc(mail.adresse)}</strong>. <button type="button" class="lien" data-regler>Changer</button>`
+      : `Ta messagerie va s’ouvrir avec l’adresse et l’objet, et le texte copié : il te restera à le coller. Pour envoyer d’ici en un clic, <button type="button" class="lien" data-regler>règle l’envoi direct</button>, une seule fois.`}</p>
+    <div class="formulaire">
+      <label class="ligne-champ">À<input id="mail-a" type="text" inputmode="email" autocomplete="email" spellcheck="false" placeholder="prenom@exemple.fr (plusieurs adresses : sépare par une virgule)" value="${esc(b.a)}"></label>
+      ${b.adresses.length ? `<div class="invites"><span>${b.adresses.length > 1 ? "Invités" : "Invité"} :</span>${b.adresses.map(x => `<button type="button" data-invite="${esc(x.adresse)}" aria-pressed="false" title="${esc(x.adresse)}">${esc(x.nom || x.adresse)}</button>`).join("")}</div>` : ""}
+      <label class="ligne-champ">Objet<input id="mail-objet" type="text" maxlength="200" value="${esc(b.objet)}"></label>
+      <label class="ligne-champ">Message, que tu peux modifier<textarea id="mail-texte"></textarea></label>
+      ${mail.regle ? `<label class="case"><input type="checkbox" id="mail-word" ${b.word ? "checked" : ""}>Joindre aussi le document Word (sans tes modifications ci-dessus)</label>` : ""}
+    </div>
+    <p class="erreur-champ" id="mail-erreur" role="alert"></p>
+    <div class="boutons"><button type="button" class="bouton nuit" data-fermer>Annuler</button>
+      <button type="submit" class="bouton plein" id="mail-envoyer">${ic(mail.regle ? "envoyer" : "mail", 16)}${mail.regle ? "Envoyer" : "Ouvrir ma messagerie"}</button></div></form>`, { dehors: false });
+  const erreur = t => { $("#mail-erreur", voile).textContent = t; };
+  const saisi = () => ({ ...b, a: $("#mail-a", voile).value, objet: $("#mail-objet", voile).value, texte: $("#mail-texte", voile).value, word: !!$("#mail-word", voile)?.checked });
+  $("#mail-texte", voile).value = b.texte; $("#mail-texte", voile).scrollTop = 0; $("#mail-a", voile).focus();
+  $("[data-fermer]", voile).onclick = fermer;
+  // Un invité de la réunion s'ajoute ou se retire d'un clic ; son bouton suit ce qui est écrit dans le champ.
+  const ecrites = () => $("#mail-a", voile).value.split(/[,;\s]+/).filter(Boolean);
+  const suivreInvites = () => voile.querySelectorAll("[data-invite]").forEach(x => x.setAttribute("aria-pressed", ecrites().some(a => a.toLowerCase() === x.dataset.invite.toLowerCase())));
+  voile.querySelectorAll("[data-invite]").forEach(x => { x.onclick = () => {
+    const sans = ecrites().filter(a => a.toLowerCase() !== x.dataset.invite.toLowerCase());
+    $("#mail-a", voile).value = (x.getAttribute("aria-pressed") === "true" ? sans : [...sans, x.dataset.invite]).join(", "); suivreInvites();
+  }; });
+  $("#mail-a", voile).addEventListener("input", suivreInvites); suivreInvites();
+  $("[data-regler]", voile).onclick = () => { const s = saisi(); fermer(); reglerMail(mail, () => ecrireMail(s)); };
+  // Entrée dans un champ n'envoie pas : un mail ne part que du bouton.
+  $("form", voile).addEventListener("keydown", e => { if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault(); });
+  $("form", voile).onsubmit = async e => {
+    e.preventDefault(); erreur("");
+    const s = saisi(), bouton = $("#mail-envoyer", voile);
+    if (bouton.disabled) return;
+    if (!s.a.trim()) { erreur("Il manque l’adresse du destinataire."); return $("#mail-a", voile).focus(); }
+    if (!mail.regle) {
+      const copie = await copier(s.texte);
+      const l = document.createElement("a"); l.href = `mailto:${s.a.split(/[,;\s]+/).filter(Boolean).map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(s.objet)}`;
+      l.click();
+      if (!copie) { $("#mail-texte", voile).focus(); $("#mail-texte", voile).select(); return erreur("Le navigateur n’a pas laissé copier le texte : il est sélectionné, copie-le (Ctrl+C, ou Cmd+C sur Mac) puis colle-le dans le mail."); }
+      fermer(); return message("Texte copié : colle-le dans le mail qui vient de s’ouvrir.", "succes");
+    }
+    bouton.disabled = true; bouton.lastChild.textContent = "Envoi…";
+    try {
+      const r = await api("/api/mail/envoyer", { id: s.id, a: s.a, objet: s.objet, texte: s.texte, word: s.word, cr: s.cr, transcription: s.transcription });
+      fermer();
+      message("Mail envoyé. Tu en reçois une copie.", "succes"); suivreMail(r.message);
+    } catch (x) { erreur(x.message); bouton.disabled = false; bouton.lastChild.textContent = "Envoyer"; }
+  };
+}
+function reglerMail(mail, apres) {
+  const lien = (u, texte) => `<a class="lien" href="${u}" target="_blank" rel="noopener noreferrer">${texte}</a>`;
+  const { voile, fermer } = ouvrirFenetre(`<form class="fenetre partage" role="dialog" aria-modal="true" aria-labelledby="titre-reglage" novalidate><h2 id="titre-reglage">Régler l’envoi direct</h2>
+    <p class="petit">Les mails partent par Brevo, un service d’envoi gratuit pour cet usage, à ton nom. Sa clé permet seulement d’envoyer : elle ne donne aucun accès à ta boîte. Cinq minutes, une seule fois.</p>
+    <ol class="etapes">
+      <li>Crée un compte sur ${lien("https://app.brevo.com/", "Brevo")}, si tu n’en as pas.</li>
+      <li>Ajoute ton adresse dans ${lien("https://app.brevo.com/senders/list", "Expéditeurs")} et valide-la avec le code reçu par mail.</li>
+      <li>Crée une ${lien("https://app.brevo.com/settings/keys/api", "clé API")} nommée HyperMic : accès <strong>Restreint</strong>, « Emails transactionnels » sur <strong>Tous</strong>, tout le reste sur <strong>Aucune</strong>.</li>
+    </ol>
+    <div class="formulaire">
+      <label class="ligne-champ">Ton adresse, validée chez Brevo<input id="r-adresse" type="email" autocomplete="email" spellcheck="false" value="${esc(mail.adresse)}"></label>
+      <label class="ligne-champ">Clé API<input id="r-cle" type="password" autocomplete="off" placeholder="xkeysib-…"></label>
+    </div>
+    <p class="petit" id="r-gratuite" hidden>Avec une adresse gratuite comme celle-ci, tes destinataires verront ton nom, mais suivi d’une adresse technique de Brevo. Leurs réponses t’arriveront bien. Une adresse à ton propre domaine, authentifié chez Brevo, évite ça.</p>
+    <p class="petit">La clé reste sur cet ordinateur, dans le coffre du système.</p>
+    <p class="erreur-champ" id="r-erreur" role="alert"></p>
+    <div class="boutons">${mail.regle ? `<button type="button" class="bouton nuit" id="r-oublier" style="margin-right:auto">Retirer ce réglage</button>` : ""}
+      <button type="button" class="bouton nuit" data-fermer>Retour</button><button type="submit" class="bouton plein" id="r-valider">M’envoyer un mail d’essai</button></div></form>`, { dehors: false });
+  const erreur = t => { $("#r-erreur", voile).textContent = t; };
+  const GRATUITES = /@(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|gmx|proton|protonmail|orange|wanadoo|free|sfr|neuf|laposte|bbox)\.[a-z.]+$/i;
+  const gratuite = () => { $("#r-gratuite", voile).hidden = !GRATUITES.test($("#r-adresse", voile).value.trim()); };
+  $("#r-adresse", voile).addEventListener("input", gratuite); gratuite(); $("#r-adresse", voile).focus();
+  const retour = () => { fermer(); apres(); };
+  $("[data-fermer]", voile).onclick = retour;
+  if ($("#r-oublier", voile)) $("#r-oublier", voile).onclick = async () => { try { await api("/api/mail/reglage", { oublier: true }); retour(); message("Réglage retiré.", "succes"); } catch (x) { erreur(x.message); } };
+  $("form", voile).onsubmit = async e => {
+    e.preventDefault(); erreur("");
+    const bouton = $("#r-valider", voile); if (bouton.disabled) return;
+    bouton.disabled = true; bouton.textContent = "Envoi…";
+    try {
+      const r = await api("/api/mail/reglage", { adresse: $("#r-adresse", voile).value, cle: $("#r-cle", voile).value });
+      retour(); message(`Mail d’essai envoyé à ${r.adresse}. S’il arrive (regarde aussi les indésirables), tout est prêt.`, "succes"); suivreMail(r.message);
+    } catch (x) { erreur(x.message); bouton.disabled = false; bouton.textContent = "M’envoyer un mail d’essai"; }
+  };
+}
+// Brevo répond « reçu » avant d'essayer : un échec ne se sait qu'après. On le demande deux fois, puis on le dit.
+function suivreMail(id) {
+  if (!id) return;
+  let dit = false;
+  for (const delai of [10000, 60000]) setTimeout(async () => {
+    if (dit) return;
+    try {
+      const { echecs } = await api("/api/mail/suivi?message=" + encodeURIComponent(id));
+      if (echecs.length) { dit = true; message(`Mail pas arrivé à ${echecs.map(x => x.adresse).join(", ")}${echecs[0].raison ? ` : ${echecs[0].raison}` : ""}. Vérifie l’adresse, et que la tienne est validée chez Brevo.`); }
+    } catch { /* le suivi est un plus */ }
+  }, delai);
 }
 
 // ----- projet, titre, suppression -----

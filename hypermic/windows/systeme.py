@@ -95,6 +95,33 @@ def instance_unique():
     return mutex
 
 
+def ecrire_secret(nom, compte, valeur):
+    """Garde un mot de passe dans le Gestionnaire d'identification de Windows (chiffré, lié à la session)."""
+    import win32cred
+    win32cred.CredWrite({"Type": win32cred.CRED_TYPE_GENERIC, "TargetName": nom, "UserName": compte,
+                         "CredentialBlob": valeur, "Persist": win32cred.CRED_PERSIST_LOCAL_MACHINE}, 0)
+
+
+def lire_secret(nom, compte):
+    """Le mot de passe gardé pour ce compte, ou None."""
+    import pywintypes
+    import win32cred
+    try:
+        c = win32cred.CredRead(nom, win32cred.CRED_TYPE_GENERIC, 0)
+    except pywintypes.error:
+        return None
+    return c["CredentialBlob"].decode("utf-16-le") if c["UserName"] == compte else None
+
+
+def effacer_secret(nom, compte):
+    import pywintypes
+    import win32cred
+    try:
+        win32cred.CredDelete(nom, win32cred.CRED_TYPE_GENERIC, 0)
+    except pywintypes.error:
+        pass  # déjà absent
+
+
 def poser_lanceur():
     """HyperMic dans le menu Démarrer : la recherche de Windows le trouve, on peut l'y épingler.
 

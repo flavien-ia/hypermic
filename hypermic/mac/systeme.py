@@ -99,6 +99,35 @@ def instance_unique():
     return f
 
 
+def _trousseau(commande):
+    """Une commande de `security` donnée sur l'entrée standard : un mot de passe passé en argument
+    se verrait dans la liste des programmes."""
+    return subprocess.run(["security", "-i"], input=commande + "\n", capture_output=True, text=True)
+
+
+def _entre_guillemets(s):
+    if any(c in s for c in "\r\n\0"):
+        raise ValueError("retour à la ligne refusé")
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def ecrire_secret(nom, compte, valeur):
+    """Garde un mot de passe dans le Trousseau du Mac."""
+    _trousseau(f"add-generic-password -U -s {_entre_guillemets(nom)} -a {_entre_guillemets(compte)} -w {_entre_guillemets(valeur)}")
+    if lire_secret(nom, compte) != valeur:
+        raise OSError("le Trousseau n'a pas gardé le mot de passe")
+
+
+def lire_secret(nom, compte):
+    """Le mot de passe gardé pour ce compte, ou None."""
+    r = subprocess.run(["security", "find-generic-password", "-s", nom, "-a", compte, "-w"], capture_output=True, text=True)
+    return r.stdout.rstrip("\n") or None if r.returncode == 0 else None
+
+
+def effacer_secret(nom, compte):
+    subprocess.run(["security", "delete-generic-password", "-s", nom, "-a", compte], capture_output=True)
+
+
 # Le lanceur de ~/Applications : une petite application AppleScript, que Spotlight et le
 # Launchpad trouvent. Elle ne lance pas l'outil elle-même : elle réveille le LaunchAgent,
 # qui le démarre sous l'identité de HyperMic.app (les autorisations restent les siennes)

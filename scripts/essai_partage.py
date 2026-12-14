@@ -9,7 +9,8 @@
 5. rien à partager : refusé ;
 6. la commande de la skill écrit le document dans le dossier de la visio, ou affiche le texte ;
 7. par la page : texte et Word servis avec le jeton, refusés sans lui ;
-8. chaque skill livrée a sa fiche, à la forme commune, et la page les range toutes.
+8. chaque skill livrée a sa fiche, à la forme commune, et la page les range toutes ;
+9. la commande de /hypermic-traiter liste, nomme, classe et marque ; une erreur n'écrit rien.
 """
 import io
 import json
@@ -33,6 +34,7 @@ debut: "10:00"
 duree_min: 12
 application: "Zoom"
 participants_agenda: ["Paul Martin", "invite@exemple.fr"]
+adresses_agenda: {"paul.secret@exemple.fr": "Paul Martin", "pas une adresse": ""}
 voix: ["Moi", "Paul Martin"]
 langue: "fra"
 projet: "Projet Secret"
@@ -97,12 +99,15 @@ with tempfile.TemporaryDirectory() as d:
     print("1. document Word valide et complet : ok")
 
     texte = partage.texte(p)
-    for prive in ("Projet Secret", "invite@exemple.fr", "2026-12-02", "transcription.md"):
+    for prive in ("Projet Secret", "invite@exemple.fr", "paul.secret", "2026-12-02", "transcription.md"):
         assert prive not in tout and prive not in texte, prive
+    assert visio["adresses"] == [{"adresse": "paul.secret@exemple.fr", "nom": "Paul Martin"}, {"adresse": "invite@exemple.fr", "nom": ""}], visio["adresses"]
     print("2. projet, adresses mail et état traité absents : ok")
 
     assert "**" not in texte and "`" not in texte and "](" not in texte and "# " not in texte, texte
     assert "DÉCISIONS" in texte and "Paul Martin (1:00) : Le budget" in texte, texte
+    double = {**visio, "compte_rendu_texte": "# X\n\n**Mardi 1er décembre 2026, 10h00, Zoom.** Moi.\n"}
+    assert partage.texte(partage.preparer(double, transcription=False)).count("décembre") == 1, "date écrite deux fois"
     print("3. texte à coller sans marques : ok")
 
     e = partage.preparer(visio, compte_rendu=False, de=90, a=300)
@@ -156,5 +161,19 @@ with tempfile.TemporaryDirectory() as d:
         assert re.findall(r"^## (.+)$", md, re.M) == ["Quand l'utiliser", "Comment ça se passe", "Ce que ça crée pour toi", "Prérequis"], nom
         assert "—" not in md and "–" not in md, nom
     print(f"8. {len(fiches)} skills, {len(fiches)} fiches à la forme commune : ok")
+
+    def traiter(*options):
+        return subprocess.run([sys.executable, str(Path(__file__).parent / "traiter.py"), *options], capture_output=True, text=True, encoding="utf-8")
+    f = v / rangement.TRANSCRIPTION
+    vue.marquer_traitee(id_, False)
+    r = json.loads(traiter("liste", "--transcriptions", d).stdout)
+    assert [x["titre"] for x in r] == ["Point d'essai"] and Path(r[0]["dossier"]).samefile(v) and r[0]["compte_rendu"], r
+    avant = f.read_bytes()
+    for mauvais in (["--voix", "Moi=Zoé", "--voix", "Personne=X"], ["--voix", "Moi="], ["--voix", "Moi=Paul Martin", "--voix", "Paul Martin=Y"]):
+        assert traiter("traiter", str(v), *mauvais).returncode != 0 and f.read_bytes() == avant, mauvais
+    r = json.loads(traiter("traiter", str(v), "--voix", "Moi=Zoé", "--projet", "Refonte").stdout)
+    assert r["voix"] == ["Paul Martin", "Zoé"] and r["projet"] == "Refonte" and r["traitee"], r
+    assert json.loads(traiter("liste", "--transcriptions", d).stdout) == [] and len(json.loads(traiter("liste", "--toutes", "--transcriptions", d).stdout)) == 1
+    print("9. commande de /hypermic-traiter : ok")
 
 print("Tout est bon.")

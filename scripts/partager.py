@@ -35,6 +35,7 @@ def secondes(s):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="Prépare le partage d'une visio (rien n'est envoyé).")
     ap.add_argument("visio", type=Path)
     ap.add_argument("--contenu", choices=["tout", "compte-rendu", "transcription"], default="tout")

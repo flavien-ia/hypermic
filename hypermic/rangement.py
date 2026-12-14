@@ -32,6 +32,7 @@ log = logging.getLogger("hypermic")
 TRANSCRIPTION = "transcription.md"
 COMPTE_RENDU = "compte-rendu.md"
 BRUT = "brut.json"
+ENTETE_MAX = 40_000   # caractères lus pour trouver l'en-tête (une réunion à cent invités y tient)
 SOMMAIRE = "SOMMAIRE.md"
 SYNTHESES = "Comptes rendus"   # comptes rendus de projet et de mois (skills hypermic-cr-projet, -mois)
 MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
@@ -99,7 +100,7 @@ def signature():
 
 def _infos(mois, v):
     try:
-        e = entete((v / TRANSCRIPTION).read_text(encoding="utf-8")[:4000])
+        e = entete((v / TRANSCRIPTION).read_text(encoding="utf-8")[:ENTETE_MAX])
     except OSError:
         e = {}
     titre = v.name.split(" - ", 1)[1] if " - " in v.name else v.name
@@ -240,7 +241,7 @@ def proposer_projet(dossier):
     titre de visio (un dépôt nommé pareil) ; sinon des participants communs avec des visios
     toutes classées dans UN seul projet. Seuls les choix confirmés servent de modèle, jamais
     une proposition : une erreur ne se propage pas. Rend (projet, raison) ou None."""
-    e = entete((dossier / TRANSCRIPTION).read_text(encoding="utf-8")[:4000])
+    e = entete((dossier / TRANSCRIPTION).read_text(encoding="utf-8")[:ENTETE_MAX])
     reunion = _cle(e.get("reunion"))
     titre = _cle(dossier.name.split(" - ", 1)[-1])
     personnes = _personnes(e)
@@ -249,7 +250,7 @@ def proposer_projet(dossier):
         if v == dossier:
             continue
         try:
-            ev = entete((v / TRANSCRIPTION).read_text(encoding="utf-8")[:4000])
+            ev = entete((v / TRANSCRIPTION).read_text(encoding="utf-8")[:ENTETE_MAX])
         except OSError:
             continue
         if ev.get("projet") and not ev.get("projet_auto"):
@@ -281,7 +282,7 @@ def _proposer_par_claude(dossier):
         if v == dossier:
             continue
         try:
-            ev = entete((v / TRANSCRIPTION).read_text(encoding="utf-8")[:4000])
+            ev = entete((v / TRANSCRIPTION).read_text(encoding="utf-8")[:ENTETE_MAX])
         except OSError:
             continue
         if ev.get("projet") and not ev.get("projet_auto"):

@@ -49,6 +49,11 @@ def _lieu_physique(e):
     return bool(lieu) and not any(m in lieu for m in ("http", "meet", "zoom", "teams", "visio", "en ligne", "online"))
 
 
+def _adresses(invites):
+    """{adresse: nom} des invités, pour leur proposer le partage par mail (nom vide si l'agenda ne le donne pas)."""
+    return {a["email"]: a.get("displayName") or "" for a in invites if a.get("email")}
+
+
 def reunions_en_cours(moment=None):
     """Réunions de l'agenda en cours qui ont l'air d'être des visios.
 
@@ -56,7 +61,7 @@ def reunions_en_cours(moment=None):
     prouve rien. On retient ceux qui ont au moins un autre invité qui n'a pas
     refusé, sans adresse physique, avec heures de début et de fin, et que
     la personne n'a pas refusés.
-    Renvoie [{id, titre, debut, fin, participants}].
+    Renvoie [{id, titre, debut, fin, participants, adresses}].
     """
     try:
         jeton = _jeton()
@@ -94,6 +99,7 @@ def reunions_en_cours(moment=None):
                 "debut": debut,
                 "fin": fin,
                 "participants": [a.get("displayName") or a.get("email") for a in autres],
+                "adresses": _adresses(autres),
             })
         return reunions
     except Exception:
@@ -102,7 +108,7 @@ def reunions_en_cours(moment=None):
 
 
 def reunion_en_cours(moment=None, application=None):
-    """Renvoie {titre, participants} pour l'événement qui couvre ce moment, ou None.
+    """Renvoie {titre, participants, adresses} pour l'événement qui couvre ce moment, ou None.
 
     application : nom lisible de l'application enregistrée (« Google Meet »,
     « Zoom (navigateur) »...), pour écarter un événement d'une autre plateforme.
@@ -148,12 +154,9 @@ def reunion_en_cours(moment=None, application=None):
         if not candidats:
             return None
         e = sorted(candidats, key=lambda c: (c[0], c[1]))[0][2]
-        participants = []
-        for a in e.get("attendees", []):
-            if a.get("self") or a.get("resource"):
-                continue
-            participants.append(a.get("displayName") or a.get("email"))
-        return {"titre": e.get("summary", "").strip(), "participants": participants}
+        autres = [a for a in e.get("attendees", []) if not a.get("self") and not a.get("resource")]
+        return {"titre": e.get("summary", "").strip(), "adresses": _adresses(autres),
+                "participants": [a.get("displayName") or a.get("email") for a in autres]}
     except Exception:
         log.exception("Agenda Google injoignable")
         return None
