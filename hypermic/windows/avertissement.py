@@ -15,6 +15,8 @@ import win32api
 import win32con
 import win32gui
 
+from ..langue import t
+
 FOND = "#1f1f1f"
 TEXTE = "#f2f2f2"
 DISCRET = "#a8a8a8"
@@ -96,10 +98,10 @@ def afficher(application, annuler, compris=None):
     """Début d'un enregistrement. Sans bloquer l'appelant."""
     _lancer(
         ROUGE,
-        f"Enregistrement en cours ({application})",
-        [("Pense à prévenir tes interlocuteurs :", "texte"),
-         ("« Je garde une transcription de l'échange pour mes notes, ça vous va ? »", "citation")],
-        [("Ne pas enregistrer", GRIS, annuler), ("Compris", BLEU, compris)],
+        t("Enregistrement en cours ({source})", source=application),
+        [(t("Pense à prévenir tes interlocuteurs :"), "texte"),
+         (t("« Je garde une transcription de l'échange pour mes notes, ça vous va ? »"), "citation")],
+        [(t("Ne pas enregistrer"), GRIS, annuler), (t("Compris"), BLEU, compris)],
         15_000,
     )
 
@@ -110,7 +112,7 @@ def question(titre, message, enregistrer, ignorer, expirer=None):
         ORANGE,
         titre,
         [(message, "texte")],
-        [("Pas cette fois", GRIS, ignorer), ("Enregistrer", BLEU, enregistrer)],
+        [(t("Pas cette fois"), GRIS, ignorer), (t("Enregistrer"), BLEU, enregistrer)],
         120_000,
         expirer or ignorer,
     )

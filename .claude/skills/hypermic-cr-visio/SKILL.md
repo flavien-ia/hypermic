@@ -5,6 +5,8 @@ description: Compte rendu d'une visio ou d'un appel enregistré par HyperMic, é
 
 # Compte rendu d'une visio
 
+**Langue** : parle à la personne dans la sienne. Ces consignes sont en français ; si elle utilise l'anglais, la page « Mes visios » s'appelle « My calls » chez elle, et ses boutons sont en anglais. Les documents que tu écris sont dans la langue des visios, titres des sections compris.
+
 ## 1. Trouver les visios
 
 Lis `~/.hypermic/emplacements.json` (sous Windows : `C:\Users\<nom>\.hypermic\emplacements.json`) : `transcriptions` est le dossier des visios, `sommaire` le fichier `SOMMAIRE.md`. S'il manque, HyperMic n'a pas démarré depuis sa mise à jour : cherche `config.json` dans le dossier de HyperMic (champ `dossier`), à défaut `Documents/HyperMic`.
@@ -19,7 +21,7 @@ Chaque visio a son dossier (`AAAA-MM/<date heure - titre>/`) : `transcription.md
 
 Lis `transcription.md` **en entier**, par morceaux si elle est longue : un compte rendu fait sur un extrait oublie les décisions de la fin. L'en-tête donne la date, la durée, l'application, les participants de l'agenda et le projet ; puis une ligne par tour de parole, `**Nom** (hh:mm:ss) : texte`.
 
-La personne est reconnue sous son prénom quand son micro le permet. Nomme les voix restées génériques (« Interlocuteur 1 », « Voix 2 ») d'après le contenu : qui salue qui, qui se présente, à qui une question est adressée. Ce qui reste incertain s'écrit tel quel : « Claire (?) ».
+La personne est reconnue sous son prénom quand son micro le permet. Nomme les voix restées génériques (« Interlocuteur 1 », « Voix 2 », ou « Speaker 1 », « Voice 2 » en anglais) d'après le contenu : qui salue qui, qui se présente, à qui une question est adressée. Ce qui reste incertain s'écrit tel quel : « Claire (?) ».
 
 ## 3. Écrire `compte-rendu.md`
 

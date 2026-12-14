@@ -26,6 +26,7 @@ Ce qu'il sert :
   POST /api/mail/reglage       {adresse, cle} : envoie un mail d'essai à soi, puis garde ; {oublier: true} : retire
   POST /api/mail/envoyer       {id, a, objet, texte, word, cr, transcription} : envoie depuis l'adresse de la personne
   POST /api/vocabulaire        {termes} : remplace les termes de la machine (config.json)
+  POST /api/langue             {langue} : fr ou en, pour toute l'interface
   POST /api/claude             {active} : accepter ou refuser le classement par Claude Code
 
 Un identifiant de visio est « AAAA-MM/<nom du dossier> », toujours vérifié contre la liste
@@ -40,7 +41,8 @@ import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import claude_code, config, courriel, partage, rangement
+from . import claude_code, config, courriel, langue, partage, rangement
+from .langue import t
 
 log = logging.getLogger("hypermic")
 PAGE = config.RACINE / "hypermic" / "vue" / "index.html"
@@ -70,7 +72,7 @@ def _index():
 def _dossier(id_):
     v = _index().get(id_ or "")
     if v is None:
-        raise ErreurVue("visio introuvable (supprimée ou renommée entre-temps ?)", 404)
+        raise ErreurVue(t("visio introuvable (supprimée ou renommée entre-temps ?)"), 404)
     return v
 
 
@@ -195,11 +197,12 @@ def envoyer_mail(donnees):
 
 
 def skills():
-    """Les fiches des skills livrées avec l'outil : le DOC.fr.md posé à côté de chaque SKILL.md."""
-    fiches = {f.parent.name: f.read_text(encoding="utf-8") for f in sorted(SKILLS.glob("hypermic*/DOC.fr.md"))}
+    """Les fiches des skills livrées avec l'outil : DOC.fr.md ou DOC.md (anglais), à côté de chaque SKILL.md."""
+    nom = "DOC.md" if langue.courante() == "en" else "DOC.fr.md"
+    fiches = {f.parent.name: f.read_text(encoding="utf-8") for f in sorted(SKILLS.glob(f"hypermic*/{nom}"))}
     rangees = {n for _, noms in RUBRIQUES for n in noms}
     rubriques = RUBRIQUES + [("Autres skills", [n for n in fiches if n not in rangees])]
-    return {"rubriques": [{"titre": titre, "skills": [{"nom": n, "markdown": fiches[n]} for n in noms if n in fiches]}
+    return {"rubriques": [{"titre": t(titre), "skills": [{"nom": n, "markdown": fiches[n]} for n in noms if n in fiches]}
                           for titre, noms in rubriques if any(n in fiches for n in noms)]}
 
 
@@ -227,7 +230,7 @@ def bilan(nom):
     d = config.SORTIE / rangement.SYNTHESES
     fichiers = {f.name: f for f in d.glob("*.md")} if d.is_dir() else {}
     if nom not in fichiers:
-        raise ErreurVue("compte rendu introuvable", 404)
+        raise ErreurVue(t("compte rendu introuvable"), 404)
     return {"nom": nom, "texte": fichiers[nom].read_text(encoding="utf-8")}
 
 
@@ -262,13 +265,13 @@ def renommer(id_, titre):
     from .transcription import _nettoyer
     titre = _nettoyer(str(titre or ""))
     if not titre.strip():
-        raise ErreurVue("titre vide")
+        raise ErreurVue(t("titre vide"))
     prefixe = v.name.split(" - ", 1)[0]
     nouveau = v.parent / f"{prefixe} - {titre}"
     if nouveau == v:
         return {"id": id_}
     if nouveau.exists():
-        raise ErreurVue("une visio porte déjà ce titre à la même heure")
+        raise ErreurVue(t("une visio porte déjà ce titre à la même heure"))
     f = v / rangement.TRANSCRIPTION
     texte = f.read_text(encoding="utf-8")
     texte = re.sub(r"^# .*$", lambda _m: f"# {titre}", texte, count=1, flags=re.M)
@@ -307,7 +310,7 @@ def supprimer(id_):
     return {"ok": True}
 
 
-GENERIQUE = re.compile(r"^(Interlocuteur|Voix) \d+$")
+GENERIQUE = re.compile(r"^(Interlocuteur|Voix|Speaker|Voice) \d+$")
 
 
 def renommer_voix(id_, ancien, nouveau):
@@ -319,13 +322,13 @@ def renommer_voix(id_, ancien, nouveau):
     ancien = str(ancien or "")
     nouveau = re.sub(r"\s+", " ", str(nouveau or "").replace("*", "")).strip()[:60]
     if not nouveau:
-        raise ErreurVue("nom vide")
+        raise ErreurVue(t("nom vide"))
     f = v / rangement.TRANSCRIPTION
     texte = f.read_text(encoding="utf-8")
     debut = len(texte) - len(_corps(texte))
     corps, n = re.subn(rf"^\*\*{re.escape(ancien)}\*\* \(", lambda _m: f"**{nouveau}** (", texte[debut:], flags=re.M)
     if not ancien or not n:
-        raise ErreurVue("voix introuvable dans cette transcription", 404)
+        raise ErreurVue(t("voix introuvable dans cette transcription"), 404)
     if nouveau == ancien:
         return {"voix": sorted({t["nom"] for t in _tours(texte)}), "tours": 0}
     f.write_text(texte[:debut] + corps, encoding="utf-8")
@@ -353,7 +356,7 @@ def vocabulaire():
 
 def poser_vocabulaire(termes):
     if not isinstance(termes, list):
-        raise ErreurVue("liste de termes attendue")
+        raise ErreurVue(t("liste de termes attendue"))
     try:
         ecrits = config.poser_vocabulaire(termes)
     except ValueError as e:
@@ -391,7 +394,7 @@ class _Requete(BaseHTTPRequestHandler):
         self.wfile.write(corps)
 
     def _refus(self):
-        self._json({"erreur": "accès refusé : ouvre la page depuis le menu de l'icône"}, 403)
+        self._json({"erreur": t("accès refusé : ouvre la page depuis le menu de l'icône")}, 403)
 
     def _police(self, nom):
         """Les polices du design system Hypervibe, embarquées (le navigateur ne passe pas le jeton à une police)."""
@@ -416,7 +419,12 @@ class _Requete(BaseHTTPRequestHandler):
         try:
             if url.path == "/":
                 icones = (PAGE.parent / "icones.json").read_text(encoding="utf-8")
-                corps = PAGE.read_text(encoding="utf-8").replace("/*ICONES*/{}", icones, 1).encode("utf-8")
+                page = PAGE.read_text(encoding="utf-8").replace("/*ICONES*/{}", icones, 1)
+                if langue.courante() == "en":
+                    # « </ » séparé : un texte ne peut pas fermer le script où il est posé.
+                    textes = json.dumps(langue.anglais(), ensure_ascii=False).replace("</", "<\\/")
+                    page = page.replace('/*LANGUE*/"fr"', '"en"', 1).replace("/*TEXTES*/{}", textes, 1)
+                corps = page.encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(corps)))
@@ -463,7 +471,7 @@ class _Requete(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
             if n > 5_000_000:  # une transcription de plusieurs heures, relue avant un envoi, tient largement
-                raise ErreurVue("demande trop longue", 413)
+                raise ErreurVue(t("demande trop longue"), 413)
             donnees = json.loads(self.rfile.read(n) or b"{}")
             if url.path == "/api/projet":
                 self._json(poser_projet(donnees.get("id"), donnees.get("projet")))
@@ -477,6 +485,12 @@ class _Requete(BaseHTTPRequestHandler):
                 self._json(renommer_voix(donnees.get("id"), donnees.get("ancien"), donnees.get("nouveau")))
             elif url.path == "/api/vocabulaire":
                 self._json(poser_vocabulaire(donnees.get("termes")))
+            elif url.path == "/api/langue":
+                if donnees.get("langue") not in ("fr", "en"):
+                    raise ErreurVue("langue")
+                langue.poser(donnees.get("langue"))
+                self.serveur_vue.au_changement()
+                self._json({"langue": langue.courante()})
             elif url.path == "/api/mail/reglage":
                 self._json(regler_mail(donnees))
             elif url.path == "/api/mail/envoyer":
@@ -508,7 +522,7 @@ class _Requete(BaseHTTPRequestHandler):
     def _audio(self, id_):
         f = _audio(_dossier(id_))
         if f is None:
-            raise ErreurVue("pas de son pour cette visio", 404)
+            raise ErreurVue(t("pas de son pour cette visio"), 404)
         taille = f.stat().st_size
         debut, fin = 0, taille - 1
         m = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range", ""))
@@ -543,7 +557,8 @@ class _Requete(BaseHTTPRequestHandler):
 
 
 class Vue:
-    def __init__(self, port=0, jeton=None):
+    def __init__(self, port=0, jeton=None, au_changement=lambda: None):
+        self.au_changement = au_changement  # langue changée depuis la page : le menu de l'icône suit
         self.jeton = jeton or secrets.token_urlsafe(24)
         self.port_demande = port
         self.port = None

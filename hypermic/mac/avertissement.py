@@ -10,6 +10,7 @@ import logging
 import subprocess
 import threading
 
+from ..langue import t
 from . import aide
 
 log = logging.getLogger("hypermic")
@@ -39,10 +40,10 @@ def afficher(application, annuler, compris=None):
     """Début d'un enregistrement. Sans bloquer l'appelant."""
     _lancer(
         "rouge",
-        f"Enregistrement en cours ({application})",
-        [("Pense à prévenir tes interlocuteurs :", "texte"),
-         ("« Je garde une transcription de l'échange pour mes notes, ça vous va ? »", "citation")],
-        [("Ne pas enregistrer", annuler), ("Compris", compris)],
+        t("Enregistrement en cours ({source})", source=application),
+        [(t("Pense à prévenir tes interlocuteurs :"), "texte"),
+         (t("« Je garde une transcription de l'échange pour mes notes, ça vous va ? »"), "citation")],
+        [(t("Ne pas enregistrer"), annuler), (t("Compris"), compris)],
         15,
     )
 
@@ -53,7 +54,7 @@ def question(titre, message, enregistrer, ignorer, expirer=None):
         "orange",
         titre,
         [(message, "texte")],
-        [("Pas cette fois", ignorer), ("Enregistrer", enregistrer)],
+        [(t("Pas cette fois"), ignorer), (t("Enregistrer"), enregistrer)],
         120,
         expirer or ignorer,
     )

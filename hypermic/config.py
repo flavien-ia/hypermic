@@ -167,22 +167,23 @@ def vocabulaire_perso():
 
 def poser_vocabulaire(termes):
     """Nettoie, vérifie (limites de l'API) et écrit les termes de la machine. Rend la liste écrite."""
+    from . import langue  # ici : langue lit config
     propres = []
     for t in termes:
         t = " ".join(str(t or "").split())
         if not t:
             continue
         if len(t) > VOCABULAIRE_LONGUEUR:
-            raise ValueError(f"« {t[:30]}… » est trop long : {VOCABULAIRE_LONGUEUR} caractères au plus")
+            raise ValueError(langue.t("« {mot}… » est trop long : {n} caractères au plus", mot=t[:30], n=VOCABULAIRE_LONGUEUR))
         if len(t.split()) > VOCABULAIRE_MOTS:
-            raise ValueError(f"« {t} » compte trop de mots : {VOCABULAIRE_MOTS} au plus")
+            raise ValueError(langue.t("« {mot} » compte trop de mots : {n} au plus", mot=t, n=VOCABULAIRE_MOTS))
         if any(c in t for c in VOCABULAIRE_INTERDITS):
-            raise ValueError(f"« {t} » contient un signe refusé ({' '.join(VOCABULAIRE_INTERDITS)})")
+            raise ValueError(langue.t("« {mot} » contient un signe refusé ({signes})", mot=t, signes=" ".join(VOCABULAIRE_INTERDITS)))
         if t.lower() not in {p.lower() for p in propres}:
             propres.append(t)
     place = VOCABULAIRE_MAX - len(VOCABULAIRE_DEFAUT)
     if len(propres) > place:
-        raise ValueError(f"trop de termes : {place} au plus")
+        raise ValueError(langue.t("trop de termes : {n} au plus", n=place))
     ecrire_reglage("vocabulaire", propres)
     return propres
 

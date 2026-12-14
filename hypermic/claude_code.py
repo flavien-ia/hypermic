@@ -20,6 +20,7 @@ import tempfile
 from pathlib import Path
 
 from . import config
+from .langue import courante, t
 
 log = logging.getLogger(__name__)
 
@@ -39,7 +40,7 @@ CONSIGNES = (
     "visio avec des gens et une organisation qu'aucun projet ne connaît n'en a pas. Si aucun ne "
     "correspond clairement, choisis aucun : mieux vaut ne rien proposer que se tromper. Réponds uniquement "
     'par un objet JSON : {"projet": "<nom exact, ou chaîne vide>", "raison": "<ce qui rattache '
-    'la visio à ce projet, en une phrase de quinze mots au plus, en français, sans répéter le nom '
+    'la visio à ce projet, en une phrase de quinze mots au plus, en @LANGUE@, sans répéter le nom '
     'du projet>"}.'
 )
 
@@ -82,7 +83,7 @@ def _commande(chemin):
         base = ["cmd", "/c", chemin]
     return base + ["-p", "--model", MODELE, "--setting-sources", "", "--disable-slash-commands",
                    "--strict-mcp-config", "--tools", "", "--no-session-persistence",
-                   "--output-format", "json", "--system-prompt", CONSIGNES]
+                   "--output-format", "json", "--system-prompt", CONSIGNES.replace("@LANGUE@", "anglais" if courante() == "en" else "français")]
 
 
 def _demande(entete, corps, projets, gens_projets=None):
@@ -142,4 +143,4 @@ def proposer(entete, corps, projets, executer=subprocess.run, gens_projets=None)
     if projet not in projets:  # jamais un projet inventé
         return None
     raison = str(reponse.get("raison") or "").strip()[:200]
-    return projet, "Claude : " + (raison or "d'après le contenu de la visio")
+    return projet, "Claude : " + (raison or t("d'après le contenu de la visio"))

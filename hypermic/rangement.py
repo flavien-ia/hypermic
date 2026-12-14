@@ -26,6 +26,7 @@ import shutil
 from datetime import date
 
 from . import config
+from .langue import t
 
 log = logging.getLogger("hypermic")
 
@@ -209,7 +210,7 @@ def poser_champs(fichier, champs, retirer=()):
     texte = fichier.read_text(encoding="utf-8")
     m = re.match(r"^(---\r?\n)(.*?)(\r?\n---)", texte, re.S)
     if not m:
-        raise ValueError("en-tête de la transcription illisible")
+        raise ValueError(t("en-tête de la transcription illisible"))
     cles = set(champs) | set(retirer)
     lignes = [l for l in m[2].splitlines() if l.partition(":")[0].strip() not in cles]
     lignes += [f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in champs.items()]
@@ -219,7 +220,8 @@ def poser_champs(fichier, champs, retirer=()):
 # Titres qui ne disent rien de la réunion (nom de l'application, dépôt sans nom) :
 # ils ne servent pas à reconnaître un projet.
 TITRES_VIDES = {"visio", "enregistrement", "enregistrement manuel", "fichier depose", "zoom", "google meet", "meet",
-                "microsoft teams", "teams", "whatsapp", "signal", "facetime", "slack", "discord", "skype", "webex"}
+                "microsoft teams", "teams", "whatsapp", "signal", "facetime", "slack", "discord", "skype", "webex",
+                "call", "recording", "manual recording", "dropped file"}
 
 
 def _cle(texte):
@@ -257,10 +259,10 @@ def proposer_projet(dossier):
             modeles.append((v, ev))  # du plus récent au plus ancien
     for v, ev in modeles:
         if reunion and _cle(ev.get("reunion")) == reunion:
-            return ev["projet"], f"même réunion à l'agenda que « {v.name} »"
+            return ev["projet"], t("même réunion à l'agenda que « {visio} »", visio=v.name)
     for v, ev in modeles:
         if titre and _cle(v.name.split(" - ", 1)[-1]) == titre:
-            return ev["projet"], f"même titre que « {v.name} »"
+            return ev["projet"], t("même titre que « {visio} »", visio=v.name)
     if personnes:
         communs = [(v, ev) for v, ev in modeles if personnes & _personnes(ev)]
         projets = {ev["projet"] for _, ev in communs}
@@ -268,7 +270,7 @@ def proposer_projet(dossier):
             v, ev = communs[0]
             noms = {p.strip().lower(): p.strip() for p in (e.get("participants_agenda") or []) if p and p.strip()}
             qui = ", ".join(sorted(noms[p] for p in personnes & _personnes(ev)))
-            return ev["projet"], f"avec {qui}, comme « {v.name} »"
+            return ev["projet"], t("avec {personnes}, comme « {visio} »", personnes=qui, visio=v.name)
     return None
 
 
@@ -289,7 +291,7 @@ def _proposer_par_claude(dossier):
             projets.setdefault(ev["projet"], []).append(v.name.split(" - ", 1)[-1])
             gens.setdefault(ev["projet"], []).extend(
                 p for p in (ev.get("participants_agenda") or []) + (ev.get("voix") or [])
-                if p and not re.match(r"(Interlocuteur|Voix) \d+$", str(p)))
+                if p and not re.match(r"(Interlocuteur|Voix|Speaker|Voice) \d+$", str(p)))
     texte = (dossier / TRANSCRIPTION).read_text(encoding="utf-8")
     corps = re.sub(r"^---\r?\n.*?\r?\n---\r?\n", "", texte, count=1, flags=re.S)
     return claude_code.proposer(entete(texte), corps, projets, gens_projets=gens)

@@ -5,6 +5,8 @@ description: Bilan de toutes les visios d'un mois enregistrées par HyperMic : a
 
 # Le bilan d'un mois
 
+**Langue** : parle à la personne dans la sienne. Ces consignes sont en français ; si elle utilise l'anglais, la page « Mes visios » s'appelle « My calls » chez elle, et ses boutons sont en anglais. Les documents que tu écris sont dans la langue des visios, titres des sections compris.
+
 ## 1. Choisir le mois
 
 Lis `~/.hypermic/emplacements.json` (sous Windows : `C:\Users\<nom>\.hypermic\emplacements.json`), puis `SOMMAIRE.md`, rangé par mois. Les visios d'un mois sont dans le dossier `AAAA-MM/` du dossier des transcriptions.

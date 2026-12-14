@@ -9,7 +9,7 @@
 5. rien à partager : refusé ;
 6. la commande de la skill écrit le document dans le dossier de la visio, ou affiche le texte ;
 7. par la page : texte et Word servis avec le jeton, refusés sans lui ;
-8. chaque skill livrée a sa fiche, à la forme commune, et la page les range toutes ;
+8. chaque skill livrée a sa fiche, et la page les range toutes (leur forme : essai_langue.py) ;
 9. la commande de /hypermic-traiter liste, nomme, classe et marque ; une erreur n'écrit rien.
 """
 import io

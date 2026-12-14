@@ -14,6 +14,7 @@ import pystray
 import miseajour
 
 from . import agenda, avertissement, config, dessin, micro, rangement, sessions_audio, systeme, transcription, vigie
+from .langue import t
 from .vue import Vue
 from .enregistreur import Enregistrement
 
@@ -78,48 +79,49 @@ class App:
         self.maj_prete = None       # version téléchargée, installée dès que l'outil est libre
         self.chercher_maj = threading.Event()
         self.code_sortie = 0        # Mac : CODE_RELANCE pour que le LaunchAgent relance l'outil
-        self.vue = Vue()
+        self.vue = Vue(au_changement=self._rafraichir)
         systeme.avant_icone()
-        self.icone = pystray.Icon(config.IDENT, _images("veille")[0], f"{config.NOM_OUTIL} : en veille", self._menu())
+        self.icone = pystray.Icon(config.IDENT, _images("veille")[0], f"{config.NOM_OUTIL} : {t('En veille').lower()}", self._menu())
 
     # ----- menu -----
 
     def _menu(self):
         M = pystray.MenuItem
+        L = lambda texte: lambda i: t(texte)  # traduit à l'affichage : la langue peut changer depuis la page
         return pystray.Menu(
             # Ce que fait l'outil en ce moment : une information, pas un bouton.
-            M(lambda i: "État : " + self._statut()[:1].lower() + self._statut()[1:], None, enabled=False),
+            M(lambda i: t("État : {etat}", etat=self._statut()[:1].lower() + self._statut()[1:]), None, enabled=False),
             pystray.Menu.SEPARATOR,
-            M("Démarrer l'enregistrement", self._demarrer_manuel, visible=lambda i: self.enr is None),
-            M("Arrêter et transcrire", self._arreter_manuel, visible=lambda i: self.enr is not None),
-            M("Annuler cet enregistrement", self._annuler, visible=lambda i: self.enr is not None),
-            M("Démarrage automatique", self._basculer_auto, checked=lambda i: self.auto),
+            M(L("Démarrer l'enregistrement"), self._demarrer_manuel, visible=lambda i: self.enr is None),
+            M(L("Arrêter et transcrire"), self._arreter_manuel, visible=lambda i: self.enr is not None),
+            M(L("Annuler cet enregistrement"), self._annuler, visible=lambda i: self.enr is not None),
+            M(L("Démarrage automatique"), self._basculer_auto, checked=lambda i: self.auto),
             pystray.Menu.SEPARATOR,
             # L'action par défaut (en gras) : celle du double-clic sur l'icône, sous Windows.
-            M("Mes visios", self._ouvrir_vue, default=True),
-            M("Ouvrir le dossier des transcriptions", lambda: systeme.ouvrir(config.SORTIE)),
-            M("Ouvrir le dossier de dépôt (« A transcrire »)", lambda: systeme.ouvrir(config.DEPOT)),
-            M("Retenter les transcriptions en attente", self._retenter,
+            M(L("Mes visios"), self._ouvrir_vue, default=True),
+            M(L("Ouvrir le dossier des transcriptions"), lambda: systeme.ouvrir(config.SORTIE)),
+            M(L("Ouvrir le dossier de dépôt (« A transcrire »)"), lambda: systeme.ouvrir(config.DEPOT)),
+            M(L("Retenter les transcriptions en attente"), self._retenter,
               visible=lambda i: bool(self._en_attente())),
             pystray.Menu.SEPARATOR,
-            M(lambda i: f"Version {self.version}" + (f" (la {self.maj_prete} s'installe dès que je suis libre)"
-                                                     if self.maj_prete else ""), None, enabled=False),
-            M("Rechercher une mise à jour", lambda: self.chercher_maj.set(),
+            M(lambda i: t("Version {version} (la {suivante} s'installe dès que je suis libre)", version=self.version,
+                          suivante=self.maj_prete) if self.maj_prete else f"Version {self.version}", None, enabled=False),
+            M(L("Rechercher une mise à jour"), lambda: self.chercher_maj.set(),
               visible=lambda i: miseajour.actives()[0] and not self.maj_prete),
-            M("Relancer", self._relancer),
-            M("Quitter", self._quitter),
+            M(L("Relancer"), self._relancer),
+            M(L("Quitter"), self._quitter),
         )
 
     def _statut(self):
         if self.enr:
             m = int(self.enr.duree() // 60)
-            return f"Enregistrement ({', '.join(sorted(set(self.apps.values()))) or 'manuel'}), {m} min"
+            return t("Enregistrement ({source}), {minutes} min", source=", ".join(sorted(set(self.apps.values()))) or t("manuel"), minutes=m)
         attente = len(self._en_attente())
         if self.transcriptions:
-            return "Transcription en cours…"
+            return t("Transcription en cours…")
         if attente:
-            return f"{attente} transcription(s) en attente"
-        return "En veille" if self.auto else "Démarrage automatique désactivé"
+            return t("{n} transcription(s) en attente", n=attente)
+        return t("En veille") if self.auto else t("Démarrage automatique désactivé")
 
     def _etat_icone(self):
         if self.enr:
@@ -227,7 +229,7 @@ class App:
         meta = {
             "debut": datetime.fromtimestamp(enr.debut).astimezone().isoformat(),
             "duree": duree,
-            "application": " + ".join(noms) or "Enregistrement manuel",
+            "application": " + ".join(noms) or t("Enregistrement manuel"),
             "reunion": getattr(enr, "reunion", None),
             "peripheriques": peripheriques,
             # Ce qui précède l'entrée dans la réunion (moins 30 s de marge) est coupé.
@@ -253,7 +255,7 @@ class App:
     def _annuler(self, *_, raison="annulé depuis le menu de l'icône"):
         self.ignorer = True
         threading.Thread(target=self._arreter, kwargs={"garder": False, "raison": raison}, daemon=True).start()
-        self._notifier("Enregistrement annulé, rien n'est gardé.")
+        self._notifier(t("Enregistrement annulé, rien n'est gardé."))
 
     def _ouvrir_vue(self, *_):
         try:
@@ -261,7 +263,7 @@ class App:
             log.info("Page Mes visios ouverte depuis le menu")
         except Exception as e:
             log.exception("Page Mes visios impossible à ouvrir")
-            self._notifier(f"Page Mes visios impossible à ouvrir : {str(e)[:100]}")
+            self._notifier(t("Page Mes visios impossible à ouvrir : {raison}", raison=str(e)[:100]))
 
     def _retenter(self, *_):
         log.info("Nouvel essai des transcriptions en attente, demandé depuis le menu")
@@ -358,8 +360,8 @@ class App:
                             self.ignorer = True
                             self._arreter(raison="plafond de 8 h atteint" if plafond
                                           else f"plus de 4 h et personne n'a parlé depuis {_duree(min(calme, 86400))}")
-                            self._notifier("Enregistrement arrêté après 8 h." if plafond
-                                           else "Enregistrement arrêté : plus de 4 h et plus personne ne parle.")
+                            self._notifier(t("Enregistrement arrêté après 8 h.") if plafond
+                                           else t("Enregistrement arrêté : plus de 4 h et plus personne ne parle."))
                         elif not self.prolonge:
                             self.prolonge = True
                             log.info("4 h atteintes, mais on parle encore : l'enregistrement continue (arrêt après 5 min de silence, 8 h au plus)")
@@ -404,8 +406,8 @@ class App:
             del self.visios_depuis[s]
             self.absentes_depuis[s] = maintenant
         # Une visio fermée depuis 5 min : la prochaine sera une nouvelle réunion.
-        for s, t in list(self.absentes_depuis.items()):
-            if maintenant - t > 300:
+        for s, depuis in list(self.absentes_depuis.items()):
+            if maintenant - depuis > 300:
                 self.traites.discard(f"visio:{s}")
                 del self.absentes_depuis[s]
         self.visios = visios
@@ -431,9 +433,9 @@ class App:
                 reunion = self.reunions[0] if self.reunions else None
                 self._demander(
                     [cle] + ([f"agenda:{reunion['id']}"] if reunion else []),
-                    f"Visio ouverte ({s})",
-                    f"{s} est ouvert depuis plus d'une minute et je n'enregistre pas."
-                    + (f"\nRéunion à l'agenda : {reunion['titre']}." if reunion else ""),
+                    t("Visio ouverte ({service})", service=s),
+                    t("{service} est ouvert depuis plus d'une minute et je n'enregistre pas.", service=s)
+                    + ("\n" + t("Réunion à l'agenda : {titre}.", titre=reunion["titre"]) if reunion else ""),
                     [s],
                     reunion["fin"] if reunion else None,
                 )
@@ -441,15 +443,15 @@ class App:
 
         # Une réunion de l'agenda commencée depuis 3 min, sans visio visible ni enregistrement.
         if not visios:
-            t = datetime.now(timezone.utc)
+            instant = datetime.now(timezone.utc)
             for r in self.reunions:
                 cle = f"agenda:{r['id']}"
-                if cle not in self.traites and (t - r["debut"]).total_seconds() >= config.AGENDA_DELAI:
+                if cle not in self.traites and (instant - r["debut"]).total_seconds() >= config.AGENDA_DELAI:
                     self._demander(
                         [cle],
-                        f"Réunion en cours : {r['titre']}",
-                        f"Elle a commencé à {r['debut'].astimezone():%H:%M} et je n'enregistre rien. "
-                        "Si tu es en visio sur ce PC, je lance l'enregistrement.",
+                        t("Réunion en cours : {titre}", titre=r["titre"]),
+                        t("Elle a commencé à {heure} et je n'enregistre rien. Si tu es en visio sur cet ordinateur, "
+                          "je lance l'enregistrement.", heure=f"{r['debut'].astimezone():%H:%M}"),
                         [],
                         r["fin"],
                     )
@@ -532,7 +534,7 @@ class App:
         self._rafraichir()
         try:
             md = transcription.traiter_fichier(f)
-            self._notifier(f"Transcription prête : {md.stem}")
+            self._notifier(t("Transcription prête : {titre}", titre=md.parent.name))
         except Exception as e:
             n = echecs.get(f, (0, 0))[0] + 1
             echecs[f] = (n, time.monotonic() + 900)
@@ -542,7 +544,7 @@ class App:
             else:
                 log.exception("Transcription du fichier déposé %s en échec (essai %d sur %d), nouvel essai dans 15 min",
                               f.name, n, config.DEPOT_ESSAIS)
-            self._notifier(f"Transcription de {f.name} en échec : {str(e)[:100]}")
+            self._notifier(t("Transcription de {fichier} en échec : {raison}", fichier=f.name, raison=str(e)[:100]))
         finally:
             self.transcriptions -= 1
             self._rafraichir()
@@ -560,10 +562,10 @@ class App:
                 self._rafraichir()
                 try:
                     md = transcription.traiter(dossier)
-                    self._notifier(f"Transcription prête : {md.stem}")
+                    self._notifier(t("Transcription prête : {titre}", titre=md.parent.name))
                 except Exception as e:
                     log.exception("Transcription en échec, nouvel essai dans 15 min : %s", e)
-                    self._notifier(f"Transcription en échec, nouvel essai plus tard : {str(e)[:120]}")
+                    self._notifier(t("Transcription en échec, nouvel essai plus tard : {raison}", raison=str(e)[:120]))
                 finally:
                     self.transcriptions -= 1
                     self._rafraichir()
@@ -609,11 +611,11 @@ class App:
             log.info("Mis à jour : version %s installée (avant : %s)%s%s", r["version"], r["avant"],
                      ", dépendances mises à jour" if r.get("dependances") else "",
                      ", application reconstruite" if r.get("application") else "")
-            self._notifier(f"{config.NOM_OUTIL} est passé en version {r['version']}.")
+            self._notifier(t("{outil} est passé en version {version}.", outil=config.NOM_OUTIL, version=r["version"]))
         else:
             log.error("Mise à jour vers la version %s en échec, la %s reste en place : %s",
                       r["version"], r["avant"], r["erreur"])
-            self._notifier(f"La mise à jour vers la version {r['version']} a échoué, l'ancienne version reste en place.")
+            self._notifier(t("La mise à jour vers la version {version} a échoué, l'ancienne version reste en place.", version=r["version"]))
 
     def _preparer_dossier(self):
         """Au démarrage : anciennes transcriptions rangées, emplacements notés pour les skills,

@@ -4,7 +4,8 @@ import fcntl
 import logging
 import subprocess
 
-from .. import config
+from .. import config, langue
+from ..langue import t
 from . import applescript
 
 log = logging.getLogger("hypermic")
@@ -132,19 +133,26 @@ def effacer_secret(nom, compte):
 # Launchpad trouvent. Elle ne lance pas l'outil elle-même : elle réveille le LaunchAgent,
 # qui le démarre sous l'identité de HyperMic.app (les autorisations restent les siennes)
 # et le relance s'il s'arrête sur une erreur. S'il tourne déjà, elle le dit.
-VERSION_LANCEUR = "1"
+VERSION_LANCEUR = "2"
 SCRIPT_LANCEUR = """set agent to "gui/" & (do shell script "id -u") & "/fr.hypermic"
 try
   do shell script "launchctl print " & agent & " | grep -q 'state = running'"
-  display notification "HyperMic tourne déjà : c'est le rond dans la barre des menus." with title "HyperMic"
+  display notification "@DEJA@" with title "HyperMic"
 on error
   try
     do shell script "launchctl kickstart " & agent
   on error
-    display alert "HyperMic n'est pas installé pour démarrer tout seul." message "Relance l'installation : bash mac/installer.sh, dans le dossier de HyperMic."
+    display alert "@ABSENT@" message "@ABSENT_AIDE@"
   end try
 end try
 """
+
+
+def _script_lanceur():
+    """Le script dans la langue de la personne (aucun de ces textes ne contient de guillemet droit)."""
+    return (SCRIPT_LANCEUR.replace("@DEJA@", t("HyperMic tourne déjà : c'est le rond dans la barre des menus."))
+            .replace("@ABSENT@", t("HyperMic n'est pas installé pour démarrer tout seul."))
+            .replace("@ABSENT_AIDE@", t("Relance l'installation : bash mac/installer.sh, dans le dossier de HyperMic.")))
 
 
 def poser_lanceur():
@@ -156,17 +164,17 @@ def poser_lanceur():
     app = Path.home() / "Applications" / f"{config.NOM_OUTIL}.app"
     info = app / "Contents" / "Info.plist"
     try:
-        if plistlib.loads(info.read_bytes()).get("RVLanceur") == VERSION_LANCEUR:
+        if plistlib.loads(info.read_bytes()).get("RVLanceur") == f"{VERSION_LANCEUR}-{langue.courante()}":
             return
     except (OSError, ValueError):
         pass
     with tempfile.TemporaryDirectory() as d:
         neuf = Path(d) / app.name
-        subprocess.run(["osacompile", "-o", str(neuf), "-e", SCRIPT_LANCEUR], check=True, capture_output=True)
+        subprocess.run(["osacompile", "-o", str(neuf), "-e", _script_lanceur()], check=True, capture_output=True)
         reglages = plistlib.loads((neuf / "Contents" / "Info.plist").read_bytes())
         reglages.update({"CFBundleName": config.NOM_OUTIL, "CFBundleDisplayName": config.NOM_OUTIL,
                          "CFBundleIdentifier": "fr.hypermic.lanceur", "LSUIElement": True,
-                         "RVLanceur": VERSION_LANCEUR})
+                         "RVLanceur": f"{VERSION_LANCEUR}-{langue.courante()}"})
         (neuf / "Contents" / "Info.plist").write_bytes(plistlib.dumps(reglages))
         icone = config.RACINE / "assets" / "hypermic.icns"
         if icone.is_file():
@@ -182,6 +190,6 @@ def poser_lanceur():
 
 def deja_lance():
     try:
-        notifier(None, f"{config.NOM_OUTIL} tourne déjà : c'est le rond dans la barre des menus.")
+        notifier(None, t("HyperMic tourne déjà : c'est le rond dans la barre des menus."))
     except Exception:
         pass

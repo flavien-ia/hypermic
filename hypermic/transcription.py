@@ -28,6 +28,7 @@ import numpy as np
 import requests
 
 from . import agenda, config, rangement
+from .langue import courante, prenom, t
 
 # Cache la console de ffmpeg sous Windows ; l'option n'existe pas sur Mac (0 = aucune).
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -186,8 +187,8 @@ def _nommer_voix(mots, domine, participants, separable=True):
             voix.append(s)
     if not separable or domine is None:
         if len(voix) == 1:
-            return {voix[0]: config.NOM}
-        return {s: f"Voix {i}" for i, s in enumerate(voix, 1)}
+            return {voix[0]: prenom()}
+        return {s: t("Voix {n}", n=i) for i, s in enumerate(voix, 1)}
 
     votes = {}
     for m in mots:
@@ -204,14 +205,14 @@ def _nommer_voix(mots, domine, participants, separable=True):
     if votes:
         utilisateur, (pour, total) = max(votes.items(), key=lambda kv: kv[1][0] / kv[1][1])
         if total >= 3 and pour / total >= 0.5:
-            noms[utilisateur] = config.NOM
+            noms[utilisateur] = prenom()
 
     autres = [s for s in voix if s not in noms]
     if len(autres) == 1 and len(participants) == 1:
         noms[autres[0]] = participants[0]
     else:
         for i, s in enumerate(autres, 1):
-            noms[s] = f"Interlocuteur {i}"
+            noms[s] = t("Interlocuteur {n}", n=i)
     return noms
 
 
@@ -225,7 +226,7 @@ def _tours(mots, noms):
     tours = []
     for m in mots:
         if m.get("type") == "word":
-            nom = noms.get(m.get("speaker_id"), "Voix inconnue")
+            nom = noms.get(m.get("speaker_id"), t("Voix inconnue"))
             if not tours or tours[-1]["nom"] != nom:
                 tours.append({"nom": nom, "debut": m["start"], "texte": ""})
         if tours:
@@ -238,7 +239,7 @@ def _nettoyer(nom):
     # devient un tiret, puis les espaces multiples se réduisent.
     nom = re.sub(r"\s*/\s*", " - ", nom)
     nom = re.sub(r'[<>:"\\|?*\n\r\t]+', " ", nom)
-    return re.sub(r"\s{2,}", " ", nom).strip()[:90] or "Visio"
+    return re.sub(r"\s{2,}", " ", nom).strip()[:90] or t("Visio")
 
 
 def _yaml(v):
@@ -278,12 +279,13 @@ def _ecrire(base, titre, debut, duree, application, reunion, participants, noms,
         "",
         f"# {titre}",
         "",
-        f"{debut:%d/%m/%Y à %H:%M}, {minutes} min, {application}."
-        + (f" Fichier d'origine : {source}." if source else ""),
+        t("{jour} à {heure}, {minutes} min, {application}.", jour=f"{debut:%d/%m/%Y}" if courante() == "fr" else f"{debut:%Y-%m-%d}",
+          heure=f"{debut:%H:%M}", minutes=minutes, application=application)
+        + (" " + t("Fichier d'origine : {source}.", source=source) if source else ""),
         "",
-        f"> Transcription automatique. {config.NOM} n'est reconnu que quand son micro le permet "
-        "(visio, ou une seule voix) ; les autres voix viennent de l'agenda ou restent génériques "
-        "(« Interlocuteur N », « Voix N ») : à nommer à la relecture.",
+        "> " + t("Transcription automatique. {nom} n'est reconnu que quand son micro le permet (visio, ou une seule voix) ; "
+                 "les autres voix viennent de l'agenda ou restent génériques (« Interlocuteur N », « Voix N ») : à nommer à la relecture.",
+                 nom=prenom()),
         "",
         "",
     ]
@@ -313,7 +315,7 @@ def traiter(dossier):
     coupe = float(meta.get("debut_utile") or 0)
     debut = debut + timedelta(seconds=coupe)
     meta["duree"] = max(0, meta.get("duree", 0) - coupe)
-    titre = reunion.get("titre") or meta.get("application") or "Visio"
+    titre = reunion.get("titre") or meta.get("application") or t("Visio")
     participants = reunion.get("participants") or []
     base = _nettoyer(f"{debut:%Y-%m-%d %Hh%M} - {titre}")
 
@@ -373,7 +375,7 @@ def traiter_fichier(chemin):
     chemin = Path(chemin)
     debut, duree = _infos_fichier(chemin)
     reunion = agenda.reunion_en_cours(debut) or {}
-    titre = _titre_du_fichier(chemin) or reunion.get("titre") or "Enregistrement"
+    titre = _titre_du_fichier(chemin) or reunion.get("titre") or t("Enregistrement")
     participants = reunion.get("participants") or []
     base = _nettoyer(f"{debut:%Y-%m-%d %Hh%M} - {titre}")
 
@@ -383,7 +385,7 @@ def traiter_fichier(chemin):
         log.info("Transcription envoyée à ElevenLabs : %s (fichier déposé, %d min)", titre, math.ceil(duree / 60))
         resultat = _scribe(mix, _motscles(participants))
         noms = _nommer_voix(resultat.get("words", []), None, participants, separable=False)
-        cible, nb = _ecrire(base, titre, debut, duree, "Fichier déposé", reunion, participants,
+        cible, nb = _ecrire(base, titre, debut, duree, t("Fichier déposé"), reunion, participants,
                             noms, resultat, mix, source=chemin.name)
     log.info("Transcription prête : %s (%d tours de parole, voix : %s)", cible.parent.name, nb,
              ", ".join(sorted(set(noms.values()))) or "aucune")

@@ -5,6 +5,8 @@ description: Traite les visios enregistrées par HyperMic qui attendent encore :
 
 # Traiter les visios en attente
 
+**Langue** : parle à la personne dans la sienne. Ces consignes sont en français ; si elle utilise l'anglais, la page « Mes visios » s'appelle « My calls » chez elle, et ses boutons sont en anglais. Les documents que tu écris sont dans la langue des visios, titres des sections compris.
+
 Traiter une visio, c'est en tirer ce qui compte, le ranger là où la personne le retrouvera, puis la marquer traitée. La visio elle-même ne bouge jamais : ni copie, ni déplacement, ni suppression.
 
 Trois règles au-dessus du reste :
@@ -45,7 +47,7 @@ Il n'existe pas, ou il ne dit rien du projet de la visio : propose une destinati
 Lis `transcription.md` **en entier**, par morceaux si elle est longue. Établis :
 
 - **De quoi il s'agit** : en une phrase.
-- **Qui parle** : nomme les voix génériques (« Interlocuteur 1 », « Voix 2 ») d'après le contenu : qui salue qui, qui se présente, à qui une question est adressée. Une voix dont tu n'es pas sûr garde son étiquette.
+- **Qui parle** : nomme les voix génériques (« Interlocuteur 1 », « Voix 2 », ou « Speaker 1 », « Voice 2 » en anglais) d'après le contenu : qui salue qui, qui se présente, à qui une question est adressée. Une voix dont tu n'es pas sûr garde son étiquette.
 - **Le projet** : celui de la visio. S'il est seulement proposé et ne colle pas au contenu, signale-le. S'il manque, propose un des projets existants, ou aucun.
 - **Ce qui en ressort** : les décisions, les suites (qui fait quoi, pour quand si c'est dit), les informations utiles plus tard (dates, chiffres, contacts), les idées de la personne qui méritent d'être gardées.
 

@@ -14,7 +14,7 @@ Commence par savoir sur quel système tu es (`uname -s` : `Darwin` pour un Mac, 
 1. préparer la machine ;
 2. installer et tester le coffre Bitwarden, en accompagnant la personne pas à pas ;
 3. lui faire créer une clé ElevenLabs, en lui expliquant comment, et la ranger au coffre par une fenêtre ;
-4. lui demander ses réglages (prénom, dossier, vocabulaire) ;
+4. lui demander ses réglages (prénom, dossier, vocabulaire) ; parle-lui dans sa langue tout du long, l'interface de HyperMic étant en français ou en anglais selon son ordinateur ;
 5. installer l'outil, le tester de bout en bout, puis le lancer ;
 6. adapter `CLAUDE.md` à cette machine, et faire le point avec elle.
 

@@ -15,11 +15,13 @@ import zipfile
 from datetime import date, datetime, timezone
 from xml.sax.saxutils import escape
 
-from . import config
+from . import langue
+from .langue import t
 
-MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
-        "septembre", "octobre", "novembre", "décembre"]
-JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+MOIS = {"fr": ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
+        "en": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]}
+JOURS = {"fr": ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"],
+         "en": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]}
 # Les encres des voix, dans le même ordre que sur la page Mes visios.
 VOIX = ["6F35F4", "007155", "0B4CFF", "C70024", "A84200", "7A6400", "006C8F", "A3159E", "7A4A2A", "1A1410"]
 LANGUES = {"fra": "fr-FR", "fr": "fr-FR", "eng": "en-US", "en": "en-US", "spa": "es-ES", "es": "es-ES",
@@ -39,17 +41,17 @@ def duree(t):
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
-def _quand(d):
+def _quand(d, en):
     """« Samedi 28 novembre 2026, 14h00, Google Meet, 42 min »"""
     morceaux = []
     try:
         j = date.fromisoformat(d["date"])
-        jour = "1er" if j.day == 1 else str(j.day)
-        morceaux.append(f"{JOURS[j.weekday()].capitalize()} {jour} {MOIS[j.month - 1]} {j.year}")
+        jour = "1er" if j.day == 1 and en == "fr" else str(j.day)
+        morceaux.append(f"{JOURS[en][j.weekday()]} {jour} {MOIS[en][j.month - 1]} {j.year}")
     except (ValueError, TypeError, KeyError):
         pass
     if d.get("heure"):
-        morceaux.append(str(d["heure"]).replace(":", "h"))
+        morceaux.append(str(d["heure"]).replace(":", "h") if en == "fr" else str(d["heure"]))
     if d.get("application"):
         morceaux.append(str(d["application"]))
     if d.get("duree"):
@@ -59,6 +61,9 @@ def _quand(d):
 
 def preparer(d, compte_rendu=True, transcription=True, de=None, a=None):
     """Ce qu'on partage de la visio. `de` et `a` (en secondes) bornent la transcription à un passage."""
+    de_la_visio = LANGUES.get(str(d.get("langue") or "").lower(), "")
+    # Le document est pour ceux qui étaient là : ses mots à lui sont dans la langue de la visio, si c'est l'une des deux.
+    en = de_la_visio[:2] if de_la_visio[:2] in ("fr", "en") else langue.courante()
     cr = (d.get("compte_rendu_texte") or "").strip() if compte_rendu else ""
     cr = re.sub(r"^---\r?\n.*?\r?\n---\r?\n", "", cr, count=1, flags=re.S).strip()
     tours = list(d.get("tours") or []) if transcription else []
@@ -70,23 +75,28 @@ def preparer(d, compte_rendu=True, transcription=True, de=None, a=None):
         premier = avant[-1]["t"] if avant else debut
         tours = [t for t in tours if premier <= t["t"] <= fin]
         if tours:
-            extrait = f"Extrait, à partir de {duree(tours[0]['t'])}" + (f" et jusqu'à {duree(fin)}" if a is not None else "")
+            extrait = t("Extrait, à partir de {debut} et jusqu'à {fin}" if a is not None else "Extrait, à partir de {debut}", langue=en,
+                        debut=duree(tours[0]["t"]), fin=duree(fin) if a is not None else "")
     if not cr and not tours:
-        raise RienAPartager("rien à partager : ni compte rendu, ni transcription dans ce qui est demandé")
+        raise RienAPartager(t("rien à partager : ni compte rendu, ni transcription dans ce qui est demandé"))
     gens = [p for p in (d.get("participants") or []) if "@" not in p]
     voix = list(dict.fromkeys(t["nom"] for t in (d.get("tours") or [])))
-    if gens and config.NOM in voix and config.NOM not in gens:
-        gens.insert(0, config.NOM)  # l'agenda ne cite que les invités, pas la personne elle-même
+    if gens and langue.prenom() in voix and langue.prenom() not in gens:
+        gens.insert(0, langue.prenom())  # l'agenda ne cite que les invités, pas la personne elle-même
     gens = gens or voix
-    return {"titre": d["titre"], "quand": _quand(d), "participants": gens, "compte_rendu": cr,
-            "tours": tours, "extrait": extrait, "langue": LANGUES.get(str(d.get("langue") or "").lower(), "fr-FR")}
+    return {"titre": d["titre"], "quand": _quand(d, en), "en": en, "participants": gens, "compte_rendu": cr,
+            "tours": tours, "extrait": extrait, "langue": de_la_visio or ("en-US" if en == "en" else "fr-FR")}
 
 
 def nom_fichier(p, jour=""):
     from .transcription import _nettoyer
-    quoi = "extrait" if p["extrait"] else "transcription" if not p["compte_rendu"] else \
-        "compte rendu" if not p["tours"] else "compte rendu et transcription"
-    return _nettoyer(f"{p['titre']}")[:80].strip(" .") + (f" - {jour}" if jour else "") + f" - {quoi}.docx"
+    if p["extrait"]:
+        quoi = t("Extrait", langue=p["en"])
+    elif not p["compte_rendu"]:
+        quoi = t("Transcription", langue=p["en"])
+    else:
+        quoi = t("Compte rendu et transcription", langue=p["en"]) if p["tours"] else t("Compte rendu", langue=p["en"])
+    return _nettoyer(f"{p['titre']}")[:80].strip(" .") + (f" - {jour}" if jour else "") + f" - {quoi.lower()}.docx"
 
 
 def _en_tete(p):
@@ -95,10 +105,11 @@ def _en_tete(p):
         debut = next((c for g, _, c in _blocs(p["compte_rendu"]) if g != "titre"), "").lower()
         if len(p["quand"].split(", ")) > 1 and all(m.lower() in debut for m in p["quand"].split(", ")[:2]):
             return []
-    return [p["quand"]] + (["Participants : " + ", ".join(p["participants"])] if p["participants"] else [])
+    return [p["quand"]] + ([t("Participants : {noms}", langue=p["en"], noms=", ".join(p["participants"]))] if p["participants"] else [])
 
 
-AVIS = f"Transcription automatique, faite par {config.NOM_OUTIL} : quelques mots peuvent être mal transcrits."
+def _avis(p):
+    return t("Transcription automatique, faite par HyperMic : quelques mots peuvent être mal transcrits.", langue=p["en"])
 
 
 # ----- texte à coller -----
@@ -122,9 +133,9 @@ def texte(p):
             else:
                 lignes.append(brut)
     if p["tours"]:
-        lignes += ["", "TRANSCRIPTION" + (f" ({p['extrait'].lower()})" if p["extrait"] else ""), ""]
-        lignes += [f"{t['nom']} ({duree(t['t'])}) : {t['texte']}" for t in p["tours"]]
-        lignes += ["", AVIS]
+        lignes += ["", t("Transcription", langue=p["en"]).upper() + (f" ({p['extrait'].lower()})" if p["extrait"] else ""), ""]
+        lignes += [f"{x['nom']} ({duree(x['t'])}){' ' if p['en'] == 'fr' else ''}: {x['texte']}" for x in p["tours"]]
+        lignes += ["", _avis(p)]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(l for l in lignes if l is not None)).strip() + "\n"
 
 
@@ -207,7 +218,7 @@ def docx(p):
     """Le document Word, en octets."""
     corps = [_p(_run(p["titre"]), "Title")] + [_p(_run(l), "Subtitle") for l in _en_tete(p)]
     if p["compte_rendu"]:
-        corps.append(_p(_run("Compte rendu"), "Heading1"))
+        corps.append(_p(_run(t("Compte rendu", langue=p["en"])), "Heading1"))
         for genre, niveau, contenu in _blocs(p["compte_rendu"]):
             if genre == "titre":
                 if niveau > 1:  # le titre du compte rendu répète celui du document
@@ -217,14 +228,14 @@ def docx(p):
             else:
                 corps.append(_p(_runs(contenu)))
     if p["tours"]:
-        corps.append(_p(_run("Transcription"), "Heading1"))
+        corps.append(_p(_run(t("Transcription", langue=p["en"])), "Heading1"))
         if p["extrait"]:
             corps.append(_p(_run(p["extrait"] + "."), "Subtitle"))
         ordre = list(dict.fromkeys(t["nom"] for t in p["tours"]))
-        for t in p["tours"]:
-            corps.append(_p(_run(t["nom"], gras=True, couleur=VOIX[ordre.index(t["nom"]) % len(VOIX)])
-                            + _run(f"  {duree(t['t'])}  ", couleur="635B53", taille=18) + _run(t["texte"])))
-        corps.append(_p(_run(AVIS), "Avis"))
+        for x in p["tours"]:
+            corps.append(_p(_run(x["nom"], gras=True, couleur=VOIX[ordre.index(x["nom"]) % len(VOIX)])
+                            + _run(f"  {duree(x['t'])}  ", couleur="635B53", taille=18) + _run(x["texte"])))
+        corps.append(_p(_run(_avis(p)), "Avis"))
     document = (TETE + f"<w:document {W}><w:body>{''.join(corps)}"
                 '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
                 '<w:pgMar w:top="1300" w:right="1300" w:bottom="1300" w:left="1300" w:header="700" w:footer="700" w:gutter="0"/>'

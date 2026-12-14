@@ -11,6 +11,7 @@ import winreg
 import win32gui
 
 from .. import config
+from ..langue import t
 from . import sessions_audio
 
 log = logging.getLogger("hypermic")
@@ -149,9 +150,9 @@ def nom_lisible(cle):
         if "WhatsApp" in titres:
             return "WhatsApp Web"
         if "Teams" in titres:
-            return "Teams (navigateur)"
+            return t("Teams (navigateur)")
         if "Zoom" in titres:
-            return "Zoom (navigateur)"
+            return t("Zoom (navigateur)")
         return "Navigateur"
     # Repli : le nom du fichier exécutable.
     return cle.split("#")[-1].replace(".exe", "").split("_")[0]

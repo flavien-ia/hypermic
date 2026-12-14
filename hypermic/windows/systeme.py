@@ -133,6 +133,7 @@ def poser_lanceur():
     from win32com.client import Dispatch
     from win32com.shell import shell, shellcon
     from .. import config
+    from ..langue import t
     cible = config.RACINE / ".venv" / "Scripts" / "pythonw.exe"
     arguments = f'"{config.RACINE / "hypermic.pyw"}"'
     icone = config.RACINE / "assets" / "hypermic.ico"
@@ -149,7 +150,7 @@ def poser_lanceur():
         r.WorkingDirectory = str(config.RACINE)
         if icone.is_file():
             r.IconLocation = str(icone)
-        r.Description = "Enregistreur et transcription des visios"
+        r.Description = t("Enregistreur et transcription des visios")
         r.Save()
         log.info("Lanceur posé dans le menu Démarrer : %s", lnk)
     finally:
@@ -158,5 +159,6 @@ def poser_lanceur():
 
 def deja_lance():
     """Lancement à la main (raccourci du bureau) : dire que tout va bien, sinon le clic semble ne rien faire."""
-    win32api.MessageBox(0, "HyperMic tourne déjà : c'est le rond près de l'horloge.",
+    from ..langue import t
+    win32api.MessageBox(0, t("HyperMic tourne déjà : c'est le rond près de l'horloge."),
                         "HyperMic", 0x40 | 0x40000)  # information, au premier plan

@@ -6,6 +6,8 @@ user-invocable: true
 
 # HyperMic
 
+**Langue** : parle à la personne dans la sienne. Ces consignes sont en français ; si elle utilise l'anglais, la page « Mes visios » s'appelle « My calls » chez elle, et ses boutons sont en anglais.
+
 HyperMic enregistre et transcrit les visios et les appels de la personne. Cette skill aiguille : elle ne fait rien elle-même.
 
 ## 1. Si la demande est déjà claire, aiguille directement

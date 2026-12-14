@@ -21,6 +21,7 @@ import re
 import requests
 
 from . import config, systeme
+from .langue import t
 
 log = logging.getLogger("hypermic")
 
@@ -53,10 +54,10 @@ def _appel(methode, chemin, cle, **options):
         r = requests.request(methode, API + chemin, headers={"api-key": cle, "accept": "application/json"},
                              timeout=DELAI, **options)
     except requests.exceptions.ConnectionError:
-        raise ErreurMail("Brevo est injoignable. Vérifie ta connexion internet.")
+        raise ErreurMail(t("Brevo est injoignable. Vérifie ta connexion internet."))
     except requests.exceptions.RequestException:
-        raise ErreurMail("Brevo n'a pas répondu à temps. Le mail est peut-être parti : regarde si tu en as reçu "
-                         "la copie avant de recommencer.")
+        raise ErreurMail(t("Brevo n'a pas répondu à temps. Le mail est peut-être parti : regarde si tu en as reçu "
+                         "la copie avant de recommencer."))
     try:
         d = r.json() if r.content else {}
     except ValueError:
@@ -66,21 +67,21 @@ def _appel(methode, chemin, cle, **options):
     code, dit = str(d.get("code") or ""), str(d.get("message") or "")
     log.warning("Brevo a refusé (%s, %s)", r.status_code, code)
     if re.search(r"\bIP\b", dit):
-        raise ErreurMail("Brevo bloque cet ordinateur : dans ton compte, Sécurité, Adresses IP autorisées, "
-                         "désactive le blocage des adresses inconnues.")
+        raise ErreurMail(t("Brevo bloque cet ordinateur : dans ton compte, Sécurité, Adresses IP autorisées, "
+                         "désactive le blocage des adresses inconnues."))
     if r.status_code == 401:
-        raise ErreurMail("Brevo refuse cette clé. Vérifie qu'elle est copiée en entier et toujours active.")
+        raise ErreurMail(t("Brevo refuse cette clé. Vérifie qu'elle est copiée en entier et toujours active."))
     if r.status_code == 403 or code == "permission_denied":
-        raise ErreurMail("Cette clé n'a pas le droit d'envoyer : dans Brevo, donne-lui l'accès « Emails transactionnels », sur « Tous ».")
+        raise ErreurMail(t("Cette clé n'a pas le droit d'envoyer : dans Brevo, donne-lui l'accès « Emails transactionnels », sur « Tous »."))
     if code == "not_enough_credits" or r.status_code == 402:
-        raise ErreurMail("Tu as atteint la limite d'envois de ton compte Brevo. Réessaie demain.")
+        raise ErreurMail(t("Tu as atteint la limite d'envois de ton compte Brevo. Réessaie demain."))
     if r.status_code == 429:
-        raise ErreurMail("Trop d'envois d'affilée pour Brevo. Réessaie dans une minute.")
+        raise ErreurMail(t("Trop d'envois d'affilée pour Brevo. Réessaie dans une minute."))
     if "sender" in dit.lower():
-        raise ErreurMail("Ton adresse n'est pas encore validée chez Brevo : ajoute-la dans « Expéditeurs », puis saisis le code reçu par mail.")
+        raise ErreurMail(t("Ton adresse n'est pas encore validée chez Brevo : ajoute-la dans « Expéditeurs », puis saisis le code reçu par mail."))
     if r.status_code >= 500:
-        raise ErreurMail("Brevo a un souci en ce moment. Réessaie plus tard.")
-    raise ErreurMail("Brevo a refusé ce mail" + (f" : {dit[:200]}" if dit else "."))
+        raise ErreurMail(t("Brevo a un souci en ce moment. Réessaie plus tard."))
+    raise ErreurMail(t("Brevo a refusé ce mail : {raison}", raison=dit[:200]) if dit else t("Brevo a refusé ce mail."))
 
 
 def _sans_gabarit(s):
@@ -91,12 +92,12 @@ def _sans_gabarit(s):
 def destinataires(brut):
     trouves = list(dict.fromkeys(a for a in re.split(r"[,;\s]+", str(brut or "")) if a))
     if not trouves:
-        raise ErreurMail("Il manque l'adresse du destinataire.")
+        raise ErreurMail(t("Il manque l'adresse du destinataire."))
     for a in trouves:
         if not ADRESSE.match(a):
-            raise ErreurMail(f"Cette adresse ne semble pas complète : {a[:80]}")
+            raise ErreurMail(t("Cette adresse ne semble pas complète : {adresse}", adresse=a[:80]))
     if len(trouves) > DESTINATAIRES_MAX:
-        raise ErreurMail(f"{DESTINATAIRES_MAX} destinataires au plus.")
+        raise ErreurMail(t("{n} destinataires au plus.", n=DESTINATAIRES_MAX))
     return trouves
 
 
@@ -104,9 +105,9 @@ def composer(expediteur, a, objet, texte, piece=None):
     """La demande à Brevo. `piece` : (nom du fichier, octets) du document Word, ou None."""
     objet = re.sub(r"\s+", " ", str(objet or "")).strip()[:200]
     if not objet:
-        raise ErreurMail("Il manque l'objet du mail.")
+        raise ErreurMail(t("Il manque l'objet du mail."))
     if not str(texte or "").strip():
-        raise ErreurMail("Le mail est vide.")
+        raise ErreurMail(t("Le mail est vide."))
     nom = {"name": config.NOM[:70]} if config.NOM != "Moi" else {}
     m = {"sender": {"email": expediteur, **nom}, "replyTo": {"email": expediteur, **nom},
          "to": [{"email": x} for x in a], "subject": _sans_gabarit(objet),
@@ -122,16 +123,16 @@ def regler(adresse, cle):
     """Envoie un mail d'essai à soi-même, puis garde le réglage. Rien n'est gardé si Brevo refuse."""
     adresse, cle = str(adresse or "").strip(), re.sub(r"\s+", "", str(cle or ""))
     if not ADRESSE.match(adresse):
-        raise ErreurMail("Cette adresse ne semble pas complète.")
+        raise ErreurMail(t("Cette adresse ne semble pas complète."))
     if not cle:
-        raise ErreurMail("Il manque la clé Brevo.")
+        raise ErreurMail(t("Il manque la clé Brevo."))
     if cle.startswith("xsmtpsib-"):
-        raise ErreurMail("C'est une clé SMTP. Il faut une clé API : elle commence par « xkeysib- ».")
+        raise ErreurMail(t("C'est une clé SMTP. Il faut une clé API : elle commence par « xkeysib- »."))
     if not re.fullmatch(r"[\x21-\x7e]+", cle):
-        raise ErreurMail("Cette clé contient des caractères inattendus : recopie-la depuis Brevo.")
+        raise ErreurMail(t("Cette clé contient des caractères inattendus : recopie-la depuis Brevo."))
     r = _appel("POST", "/smtp/email", cle, json=composer(
-        adresse, [adresse], f"{config.NOM_OUTIL} : l'envoi par mail fonctionne",
-        f"Ce mail d'essai vient de {config.NOM_OUTIL}.\n\nTu peux maintenant partager tes visios par mail, depuis cette adresse.\n"))
+        adresse, [adresse], t("HyperMic : l'envoi par mail fonctionne"),
+        t("Ce mail d'essai vient de HyperMic.") + "\n\n" + t("Tu peux maintenant partager tes visios par mail, depuis cette adresse.") + "\n"))
     ancienne = reglage()
     if ancienne and ancienne != adresse:
         systeme.effacer_secret(SECRET, ancienne)
@@ -153,10 +154,10 @@ def oublier():
 def _cle():
     adresse = reglage()
     if not adresse:
-        raise ErreurMail("L'envoi direct n'est pas encore réglé.")
+        raise ErreurMail(t("L'envoi direct n'est pas encore réglé."))
     cle = systeme.lire_secret(SECRET, adresse)
     if not cle:
-        raise ErreurMail("La clé Brevo n'est plus sur cet ordinateur : refais le réglage de l'envoi.")
+        raise ErreurMail(t("La clé Brevo n'est plus sur cet ordinateur : refais le réglage de l'envoi."))
     return adresse, cle
 
 

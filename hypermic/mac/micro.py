@@ -12,6 +12,7 @@ import logging
 import os
 
 from .. import config
+from ..langue import t
 from . import aide, applescript
 
 log = logging.getLogger("hypermic")
@@ -69,9 +70,9 @@ def nom_lisible(cle):
         if "WhatsApp" in titres:
             return "WhatsApp Web"
         if "Teams" in titres:
-            return "Teams (navigateur)"
+            return t("Teams (navigateur)")
         if "Zoom" in titres:
-            return "Zoom (navigateur)"
+            return t("Zoom (navigateur)")
         return "Navigateur"
     # Repli : le nom de l'application dans le chemin (…/Truc.app/…), sinon le bundle.
     chemin = cle.split("#", 1)[-1]

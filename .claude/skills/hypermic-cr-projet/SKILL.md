@@ -5,6 +5,8 @@ description: Compte rendu de toutes les visios d'un projet enregistrées par Hyp
 
 # Le point sur un projet
 
+**Langue** : parle à la personne dans la sienne. Ces consignes sont en français ; si elle utilise l'anglais, la page « Mes visios » s'appelle « My calls » chez elle, et ses boutons sont en anglais. Les documents que tu écris sont dans la langue des visios, titres des sections compris.
+
 ## 1. Choisir le projet
 
 Lis `~/.hypermic/emplacements.json` (sous Windows : `C:\Users\<nom>\.hypermic\emplacements.json`), puis `SOMMAIRE.md` : la liste des projets est en tête, avec le nombre de visios de chacun, et chaque ligne de visio dit son projet.

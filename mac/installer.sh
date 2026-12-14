@@ -54,6 +54,7 @@ construire() {
   <key>CFBundleDisplayName</key><string>HyperMic</string>
   <key>CFBundleExecutable</key><string>HyperMic</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.2</string>
@@ -65,6 +66,19 @@ construire() {
 </dict>
 </plist>
 PLIST
+  # Les demandes d'autorisation dans la langue du Mac : l'anglais, sauf sur un Mac en français.
+  mkdir -p "$APP/Contents/Resources/fr.lproj" "$APP/Contents/Resources/en.lproj"
+  cat > "$APP/Contents/Resources/fr.lproj/InfoPlist.strings" <<'TEXTES'
+"NSMicrophoneUsageDescription" = "HyperMic enregistre ta voix pendant tes visios et tes appels, pour en garder la transcription.";
+"NSAudioCaptureUsageDescription" = "HyperMic enregistre le son de tes visios (la voix de tes interlocuteurs), pour en garder la transcription.";
+"NSAppleEventsUsageDescription" = "HyperMic lit le titre des onglets pour repérer une visio ouverte qui ne s'enregistre pas.";
+TEXTES
+  cat > "$APP/Contents/Resources/en.lproj/InfoPlist.strings" <<'TEXTES'
+"NSMicrophoneUsageDescription" = "HyperMic records your voice during your video calls, to keep a transcript of them.";
+"NSAudioCaptureUsageDescription" = "HyperMic records the sound of your video calls (the other people's voices), to keep a transcript of them.";
+"NSAppleEventsUsageDescription" = "HyperMic reads tab titles to notice an open call that isn't being recorded.";
+TEXTES
+  plutil -lint "$APP/Contents/Resources/fr.lproj/InfoPlist.strings" "$APP/Contents/Resources/en.lproj/InfoPlist.strings" >/dev/null
   if [ -f "$RACINE/assets/hypermic.icns" ]; then
     cp "$RACINE/assets/hypermic.icns" "$APP/Contents/Resources/"
   fi

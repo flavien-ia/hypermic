@@ -65,6 +65,7 @@
   .tete { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
   .annexes { display: flex; gap: 4px; }
   .annexes button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; color: var(--gris); transition: background-color 150ms ease; }
+  #code-langue { font-size: 12px; font-weight: 700; letter-spacing: 0.02em; }
   .annexes button:hover { background: var(--creux); color: var(--texte); }
   .annexes button[aria-pressed="true"] { background: var(--texte); color: var(--fond); }
   .annexes .bulle { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; padding: 6px 10px; border-radius: 8px; background: var(--nuit); color: var(--fond); font-size: 13px; font-weight: 500; line-height: 1.3; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 150ms ease; }
@@ -263,6 +264,7 @@
     <div class="entete">
       <div class="tete"><div class="marque"><h1>Mes visios</h1><span class="total" id="total"></span></div>
         <div class="annexes">
+          <button id="langue" aria-label="Switch to English"><span id="code-langue"></span><span class="bulle" aria-hidden="true">Switch to English</span></button>
           <button id="skills" aria-pressed="false" aria-label="Skills pour Claude Code"><span id="ic-skills"></span><span class="bulle" aria-hidden="true">Skills pour Claude Code</span></button>
           <button id="vocabulaire" aria-pressed="false" aria-label="Vocabulaire de la transcription"><span id="ic-vocabulaire"></span><span class="bulle" aria-hidden="true">Vocabulaire de la transcription</span></button>
         </div></div>
@@ -284,8 +286,23 @@
 <script>
 const J = new URLSearchParams(location.search).get("j") || "";
 const ICONES = /*ICONES*/{};
-const MOIS = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
-const MOIS_COURT = ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
+// La langue de l'interface et l'anglais des textes, posés par le serveur (hypermic/langue.py). `T` rend le texte
+// dans cette langue, {nom} remplacé par la valeur donnée (telle quelle : à échapper avant si elle va dans du HTML).
+const LANGUE = /*LANGUE*/"fr";
+const TEXTES = /*TEXTES*/{};
+const T = (fr, valeurs = {}) => ((LANGUE === "en" && TEXTES[fr]) || fr).replace(/\{(\w+)\}/g, (tout, nom) => nom in valeurs ? valeurs[nom] : tout);
+const REGION = LANGUE === "en" ? "en-GB" : "fr-FR";
+const moisLong = (a, m) => new Date(a, m - 1, 1).toLocaleDateString(REGION, { month: "long" });
+const MOIS_COURT = LANGUE === "en" ? ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"] : ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
+const heure = h => LANGUE === "en" ? h : h.replace(":", "h");
+// Le cadre de la page (au-dessus de ce script) est écrit en français : ses textes et ses libellés sont traduits ici.
+document.documentElement.lang = LANGUE;
+if (LANGUE === "en") {
+  const textes = document.createTreeWalker(document.getElementById("app"), NodeFilter.SHOW_TEXT);
+  while (textes.nextNode()) { const n = textes.currentNode, s = n.data.trim(); if (s) n.data = n.data.replace(s, T(s)); }
+  for (const e of document.querySelectorAll("#app [placeholder], #app [title], #app [aria-label]"))
+    for (const a of ["placeholder", "title", "aria-label"]) if (e.hasAttribute(a)) e.setAttribute(a, T(e.getAttribute(a)));
+}
 // Les six teintes du design system : la vive (fonds, points) et l'encre (texte sur clair).
 const TEINTES = [
   { vive: "#8B5CF6", encre: "#6F35F4" }, { vive: "#00C896", encre: "#007155" }, { vive: "#4B7BFF", encre: "#0B4CFF" },
@@ -314,13 +331,13 @@ function hms(t) { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60),
 function quand(v) {
   if (!v.date) return "";
   const [a, m, j] = v.date.split("-").map(Number);
-  return `${j} ${MOIS_COURT[m - 1]}` + (v.heure ? " · " + v.heure.replace(":", "h") : "");
+  return `${j} ${MOIS_COURT[m - 1]}` + (v.heure ? " · " + heure(v.heure) : "");
 }
 function dateLongue(v) {
   if (!v.date) return "";
   const [a, m, j] = v.date.split("-").map(Number);
-  const jour = new Date(a, m - 1, j).toLocaleDateString("fr-FR", { weekday: "long" });
-  return `${jour} ${j} ${MOIS[m - 1]} ${a}` + (v.heure ? ", " + v.heure.replace(":", "h") : "");
+  const jour = new Date(a, m - 1, j).toLocaleDateString(REGION, { weekday: "long" });
+  return `${jour} ${j} ${moisLong(a, m)} ${a}` + (v.heure ? ", " + heure(v.heure) : "");
 }
 function surligne(texte) {
   const t = esc(texte); const mots = etat.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -341,8 +358,8 @@ async function api(chemin, corps) {
   } : { headers: { "X-Jeton": J } });
   const d = await r.json().catch(() => ({}));
   // La page est relue à chaque ouverture, le programme non : plus récente que lui, elle demande ce qu'il ne connaît pas encore.
-  if (r.status === 404 && d.erreur === "inconnu") throw new Error("HyperMic a changé depuis son démarrage. Relance-le (clic droit sur son icône, « Relancer »), puis rouvre cette page.");
-  if (!r.ok) throw new Error(d.erreur || "erreur " + r.status);
+  if (r.status === 404 && d.erreur === "inconnu") throw new Error(T("HyperMic a changé depuis son démarrage. Relance-le (clic droit sur son icône, « Relancer »), puis rouvre cette page."));
+  if (!r.ok) throw new Error(d.erreur || T("erreur {code}", { code: r.status }));
   return d;
 }
 function accueil(texte, icone = "presentation") {
@@ -353,23 +370,23 @@ function blocClaude() {
   const c = etat.claude;
   if (!c || !c.disponible) return "";
   if (c.choix === null) return `<div class="encart claude"><span class="ic-wrap">${ic("etincelle", 20)}</span><div>
-    <p><strong>Classer tes visios avec Claude Code ?</strong></p>
-    <p>Quand HyperMic ne devine pas le projet d’une nouvelle visio d’après tes choix passés, il peut demander à Claude Code de le proposer parmi tes projets, d’après le début de la conversation. La proposition reste à confirmer, comme les autres.</p>
-    <p><strong>Ce que ça implique</strong> : le titre, les participants et le début de la transcription (environ deux pages) partent chez Anthropic, par ton compte Claude ; chaque classement consomme un peu de ton abonnement (petit modèle, quelques milliers de jetons). Rien d’autre n’est lu, et tu peux l’arrêter ici à tout moment.</p>
-    <div class="boutons-encart"><button class="bouton contour" data-claude="1">Activer</button><button class="bouton lien" data-claude="0">Non merci</button></div>
+    <p><strong>${T("Classer tes visios avec Claude Code ?")}</strong></p>
+    <p>${T("Quand HyperMic ne devine pas le projet d’une nouvelle visio d’après tes choix passés, il peut demander à Claude Code de le proposer parmi tes projets, d’après le début de la conversation. La proposition reste à confirmer, comme les autres.")}</p>
+    <p>${T("<strong>Ce que ça implique</strong> : le titre, les participants et le début de la transcription (environ deux pages) partent chez Anthropic, par ton compte Claude ; chaque classement consomme un peu de ton abonnement (petit modèle, quelques milliers de jetons). Rien d’autre n’est lu, et tu peux l’arrêter ici à tout moment.")}</p>
+    <div class="boutons-encart"><button class="bouton contour" data-claude="1">${T("Activer")}</button><button class="bouton lien" data-claude="0">${T("Non merci")}</button></div>
   </div></div>`;
-  return `<p class="reglage-claude">${ic("etincelle", 16)} Classement par Claude Code : ${c.choix ? "activé" : "désactivé"}.
-    <span class="aide" tabindex="0" role="note" aria-label="Ce que veut dire le classement par Claude Code">?<span class="bulle">
-      Quand HyperMic ne devine pas le projet d’une nouvelle visio d’après tes choix passés (même réunion, même titre, mêmes personnes), il demande à Claude Code de le choisir parmi tes projets, d’après le début de la conversation. La proposition apparaît « proposé » et reste à confirmer.<br><br>
-      Pour cela, le titre, les participants et environ deux pages de la transcription partent chez Anthropic, par ton compte Claude, et chaque classement consomme un peu de ton abonnement.</span></span>
-    <button class="lien" data-claude="${c.choix ? 0 : 1}">${c.choix ? "Désactiver" : "Activer"}</button></p>`;
+  return `<p class="reglage-claude">${ic("etincelle", 16)} ${c.choix ? T("Classement par Claude Code : activé.") : T("Classement par Claude Code : désactivé.")}
+    <span class="aide" tabindex="0" role="note" aria-label="${T("Ce que veut dire le classement par Claude Code")}">?<span class="bulle">
+      ${T("Quand HyperMic ne devine pas le projet d’une nouvelle visio d’après tes choix passés (même réunion, même titre, mêmes personnes), il demande à Claude Code de le choisir parmi tes projets, d’après le début de la conversation. La proposition apparaît « proposé » et reste à confirmer.")}<br><br>
+      ${T("Pour cela, le titre, les participants et environ deux pages de la transcription partent chez Anthropic, par ton compte Claude, et chaque classement consomme un peu de ton abonnement.")}</span></span>
+    <button class="lien" data-claude="${c.choix ? 0 : 1}">${c.choix ? T("Désactiver") : T("Activer")}</button></p>`;
 }
 async function choisirClaude(active) {
   const avant = etat.claude.choix;
   etat.claude.choix = active;  // optimiste
-  if (!etat.detail) accueil(etat.visios.length ? "Choisis une visio à gauche." : "Tes visios apparaîtront ici après ton prochain appel.");
-  try { await api("/api/claude", { active }); message(active ? "Classement par Claude Code activé." : "Classement par Claude Code désactivé.", "succes"); }
-  catch (e) { etat.claude.choix = avant; message(e.message); if (!etat.detail) accueil("Choisis une visio à gauche."); }
+  if (!etat.detail) accueil(etat.visios.length ? T("Choisis une visio à gauche.") : T("Tes visios apparaîtront ici après ton prochain appel."));
+  try { await api("/api/claude", { active }); message(active ? T("Classement par Claude Code activé.") : T("Classement par Claude Code désactivé."), "succes"); }
+  catch (e) { etat.claude.choix = avant; message(e.message); if (!etat.detail) accueil(T("Choisis une visio à gauche.")); }
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-claude]"); if (b) choisirClaude(b.dataset.claude === "1"); });
 
@@ -386,10 +403,10 @@ function groupes(visios) {
   const g = new Map();
   if (etat.vue === "mois") {
     for (const v of visios) { const k = v.id.split("/")[0]; if (!g.has(k)) g.set(k, []); g.get(k).push(v); }
-    return [...g].map(([k, vs]) => { const [a, m] = k.split("-"); return { nom: `${MOIS[+m - 1]} ${a}`, cle: k, vs, bilan: etat.bilans.find(b => b === `Mois - ${k}.md`) }; });
+    return [...g].map(([k, vs]) => { const [a, m] = k.split("-"); return { nom: `${moisLong(+a, +m)} ${a}`, cle: k, vs, bilan: etat.bilans.find(b => b === `Mois - ${k}.md`) }; });
   }
   for (const v of visios) { const k = v.projet || ""; if (!g.has(k)) g.set(k, []); g.get(k).push(v); }
-  const liste = [...g].map(([k, vs]) => ({ nom: k || "Sans projet", cle: k, vs,
+  const liste = [...g].map(([k, vs]) => ({ nom: k || T("Sans projet"), cle: k, vs,
     bilan: k && etat.bilans.filter(b => b.startsWith(`Projet - ${k} (`)).sort().pop() }));
   return liste.sort((a, b) => (a.cle === "") - (b.cle === "") || b.vs[0].id.localeCompare(a.vs[0].id));
 }
@@ -401,27 +418,27 @@ function dessinerListe() {
   $("#aTraiter").setAttribute("aria-checked", etat.aTraiter);
   const visios = etat.visios.filter(correspond);
   const reste = etat.visios.filter(v => !v.traitee).length;
-  $("#total").textContent = etat.visios.length ? `${etat.visios.length} visio${etat.visios.length > 1 ? "s" : ""} · ${reste} à traiter` : "";
+  $("#total").textContent = etat.visios.length ? T(etat.visios.length > 1 ? "{n} visios · {reste} à traiter" : "{n} visio · {reste} à traiter", { n: etat.visios.length, reste }) : "";
   const l = $("#liste");
-  if (!etat.visios.length) { l.innerHTML = `<div class="vide">Aucune visio pour l’instant.<br>Elles arrivent ici dès qu’un appel est transcrit.</div>`; return; }
+  if (!etat.visios.length) { l.innerHTML = `<div class="vide">${T("Aucune visio pour l’instant.<br>Elles arrivent ici dès qu’un appel est transcrit.")}</div>`; return; }
   if (!visios.length) {
-    l.innerHTML = `<div class="vide">${etat.q.trim() ? `Rien ne correspond à « ${esc(etat.q)} »${etat.aTraiter ? " parmi les visios à traiter" : ""}.` : "Tout est traité."}</div>`;
+    l.innerHTML = `<div class="vide">${etat.q.trim() ? T(etat.aTraiter ? "Rien ne correspond à « {q} » parmi les visios à traiter." : "Rien ne correspond à « {q} ».", { q: esc(etat.q) }) : T("Tout est traité.")}</div>`;
     return;
   }
   l.innerHTML = groupes(visios).map(g => `
     <div class="groupe">${etat.vue === "projet" && g.cle ? `<span class="point" style="background:${teinte(g.cle).vive}"></span>` : ""}<span class="etiquette">${esc(g.nom)}</span><span class="nb mono">${g.vs.length}</span>
-      ${g.bilan ? `<button class="bilan icone-cliquable" data-bilan="${esc(g.bilan)}">${ic("carnet", 16)}Bilan</button>` : ""}</div>
+      ${g.bilan ? `<button class="bilan icone-cliquable" data-bilan="${esc(g.bilan)}">${ic("carnet", 16)}${T("Bilan")}</button>` : ""}</div>
     ${g.vs.map(v => {
       const passages = etat.trouves && etat.trouves.get(v.id);
       return `<button class="element${v.traitee ? " traitee" : ""}" data-id="${esc(v.id)}" aria-current="${v.id === etat.choix}">
         <div class="ligne"><div class="t">${surligne(v.titre)}</div>
           <span class="traiter${v.traitee ? " fait" : ""}" role="button" tabindex="0" data-traiter="${esc(v.id)}"
-            title="${v.traitee ? `Traitée le ${esc(jourCourt(v.traitee))} : marquer comme non traitée` : "Marquer comme traitée"}"
-            aria-label="${v.traitee ? "Marquer comme non traitée" : "Marquer comme traitée"}">${ic("coche", 16)}</span></div>
+            title="${v.traitee ? T("Traitée le {jour} : marquer comme non traitée", { jour: esc(jourCourt(v.traitee)) }) : T("Marquer comme traitée")}"
+            aria-label="${v.traitee ? T("Marquer comme non traitée") : T("Marquer comme traitée")}">${ic("coche", 16)}</span></div>
         <div class="m"><span>${esc(quand(v))}${v.duree ? ` · <span class="mono">${v.duree}</span> min` : ""}</span>
-          ${v.compte_rendu ? `<span class="pastille" style="background:#00C89626;color:#007155">${ic("coche", 12)}CR</span>` : ""}
+          ${v.compte_rendu ? `<span class="pastille" style="background:#00C89626;color:#007155">${ic("coche", 12)}${T("CR")}</span>` : ""}
           ${v.projet && etat.vue === "mois" ? pastilleProjet(v.projet) : ""}
-          ${v.projet_auto ? `<span class="pastille neutre" title="${esc(v.projet_raison)}">proposé</span>` : ""}</div>
+          ${v.projet_auto ? `<span class="pastille neutre" title="${esc(v.projet_raison)}">${T("proposé")}</span>` : ""}</div>
         ${passages && passages.length ? `<div class="extrait">${surligne(passages[0].texte)}</div>` : ""}
       </button>`; }).join("")}`).join("");
 }
@@ -441,28 +458,28 @@ async function ouvrir(id, { garderOnglet } = {}) {
 function dessinerVisio() {
   const d = etat.detail, avec = presents(d);
   $("#vue").innerHTML = `<div class="page">
-    <button class="bouton contour retour" id="retour">${ic("precedent", 16)}Mes visios</button>
-    <div class="surtitre etiquette">${esc(d.application || "Visio")}</div>
-    <h2 class="titre" id="titre" contenteditable="plaintext-only" spellcheck="false" title="Cliquer pour renommer">${esc(d.titre)}</h2>
+    <button class="bouton contour retour" id="retour">${ic("precedent", 16)}${T("Mes visios")}</button>
+    <div class="surtitre etiquette">${esc(d.application || T("Visio"))}</div>
+    <h2 class="titre" id="titre" contenteditable="plaintext-only" spellcheck="false" title="${T("Cliquer pour renommer")}">${esc(d.titre)}</h2>
     <div class="meta">
       <span>${ic("calendrier", 16)}${esc(dateLongue(d))}</span>
       ${d.duree ? `<span>${ic("horloge", 16)}<span class="mono">${d.duree}</span> min</span>` : ""}
       ${avec ? `<span>${ic("groupe", 16)}<span id="avec">${esc(avec)}</span></span>` : ""}
     </div>
     <div class="actions">
-      <button class="bouton contour" id="projet" aria-haspopup="menu">${d.projet ? `<span class="point" style="background:${teinte(d.projet).vive}"></span>${esc(d.projet)}` : "Choisir un projet"}${ic("bas", 16)}</button>
-      ${d.traitee ? `<button class="bouton fait" id="traitee" title="Remettre à traiter">${ic("coche", 16)}Traitée le ${esc(jourCourt(d.traitee))}</button>`
-        : `<button class="bouton contour" id="traitee" title="Tu l’as lue et tu en as rangé ce qui compte">${ic("coche", 16)}Marquer comme traitée</button>`}
-      <button class="bouton contour" id="partager" title="Un document ou un texte à envoyer toi-même">${ic("envoyer", 16)}Partager</button>
-      <button class="bouton danger-discret" id="supprimer">${ic("supprimer", 16)}Supprimer</button>
+      <button class="bouton contour" id="projet" aria-haspopup="menu">${d.projet ? `<span class="point" style="background:${teinte(d.projet).vive}"></span>${esc(d.projet)}` : T("Choisir un projet")}${ic("bas", 16)}</button>
+      ${d.traitee ? `<button class="bouton fait" id="traitee" title="${T("Remettre à traiter")}">${ic("coche", 16)}${T("Traitée le {jour}", { jour: esc(jourCourt(d.traitee)) })}</button>`
+        : `<button class="bouton contour" id="traitee" title="${T("Tu l’as lue et tu en as rangé ce qui compte")}">${ic("coche", 16)}${T("Marquer comme traitée")}</button>`}
+      <button class="bouton contour" id="partager" title="${T("Par mail, en document Word ou en texte")}">${ic("envoyer", 16)}${T("Partager")}</button>
+      <button class="bouton danger-discret" id="supprimer">${ic("supprimer", 16)}${T("Supprimer")}</button>
     </div>
     ${d.projet_auto ? `<div class="proposition"><span class="ic-wrap">${ic("etincelle", 16, "#FFE500")}</span>
       <span class="raison">${proposition(d)}</span>
-      <button class="lien" data-projet="${esc(d.projet)}">Confirmer</button></div>` : ""}
+      <button class="lien" data-projet="${esc(d.projet)}">${T("Confirmer")}</button></div>` : ""}
     ${d.audio ? `<div class="lecteur"><audio id="audio" controls preload="metadata" src="/audio?id=${encodeURIComponent(d.id)}&j=${encodeURIComponent(J)}"></audio></div>` : ""}
     <div class="onglets" role="tablist">
-      <button role="tab" data-onglet="cr" aria-selected="${etat.onglet === "cr"}">${ic("carnet", 16)}Compte rendu</button>
-      <button role="tab" data-onglet="texte" aria-selected="${etat.onglet === "texte"}">${ic("document", 16)}Transcription</button>
+      <button role="tab" data-onglet="cr" aria-selected="${etat.onglet === "cr"}">${ic("carnet", 16)}${T("Compte rendu")}</button>
+      <button role="tab" data-onglet="texte" aria-selected="${etat.onglet === "texte"}">${ic("document", 16)}${T("Transcription")}</button>
     </div>
     <div id="contenu">${etat.onglet === "cr" ? compteRendu(d) : transcription(d)}</div>
   </div>`;
@@ -474,31 +491,31 @@ function dessinerVisio() {
 function proposition(d) {
   const brute = String(d.projet_raison || "").trim().replace(/[.\s]+$/, "");
   const parClaude = /^Claude\s*:\s*/.test(brute), raison = brute.replace(/^Claude\s*:\s*/, "");
-  const qui = parClaude ? "proposé par Claude Code" : "proposé d’après tes choix passés";
-  return `Projet « ${esc(d.projet)} » ${qui}${raison ? ` : ${esc(raison)}` : ""}.`;
+  return T(parClaude ? (raison ? "Projet « {projet} » proposé par Claude Code : {raison}." : "Projet « {projet} » proposé par Claude Code.")
+    : (raison ? "Projet « {projet} » proposé d’après tes choix passés : {raison}." : "Projet « {projet} » proposé d’après tes choix passés."), { projet: esc(d.projet), raison: esc(raison) });
 }
 function presents(d) { return d.participants.length ? d.participants.join(", ") : [...new Set(d.tours.map(t => t.nom))].join(", "); }
 function compteRendu(d) {
   if (d.compte_rendu_texte) return `<div class="document">${markdown(d.compte_rendu_texte, d.id)}</div>`;
   return `<div class="encart"><span class="ic-wrap">${ic("info", 20)}</span><div>
-    <p><strong>Pas encore de compte rendu pour cette visio.</strong></p>
-    <p>Dans Claude Code, tape <code>/hypermic</code> puis choisis « Le compte rendu d’une visio ». <button class="lien" data-fiche="hypermic-cr-visio">Voir ce que fait cette skill</button></p></div></div>`;
+    <p><strong>${T("Pas encore de compte rendu pour cette visio.")}</strong></p>
+    <p>${T("Dans Claude Code, tape {commande} puis choisis « Le compte rendu d’une visio ».", { commande: "<code>/hypermic</code>" })} <button class="lien" data-fiche="hypermic-cr-visio">${T("Voir ce que fait cette skill")}</button></p></div></div>`;
 }
 function transcription(d) {
-  if (!d.tours.length) return `<div class="encart"><span class="ic-wrap">${ic("info", 20)}</span><p>Transcription vide.</p></div>`;
+  if (!d.tours.length) return `<div class="encart"><span class="ic-wrap">${ic("info", 20)}</span><p>${T("Transcription vide.")}</p></div>`;
   // Une couleur par voix, dans l'ordre où les voix parlent pour la première fois : deux voix n'ont jamais
   // la même tant qu'il y en a dix au plus, et une voix renommée garde la sienne.
   const ordre = [...new Set(d.tours.map(t => t.nom))];
   const couleur = nom => VOIX[ordre.indexOf(nom) % VOIX.length];
   return d.tours.map((t, i) => `<div class="tour" data-t="${t.t}">
-    <button class="h mono" data-saut="${t.t}" title="Écouter à partir d’ici">${hms(t.t)}</button>
-    <div><button class="n" data-voix="${esc(t.nom)}" style="color:${couleur(t.nom)}" title="Renommer cette voix dans toute la transcription">${esc(t.nom)}</button>${surligne(t.texte)}</div></div>`).join("");
+    <button class="h mono" data-saut="${t.t}" title="${T("Écouter à partir d’ici")}">${hms(t.t)}</button>
+    <div><button class="n" data-voix="${esc(t.nom)}" style="color:${couleur(t.nom)}" title="${T("Renommer cette voix dans toute la transcription")}">${esc(t.nom)}</button>${surligne(t.texte)}</div></div>`).join("");
 }
 // Un clic sur un nom : il devient un champ. Entrée ou clic ailleurs valide, Échap annule.
 function saisirVoix(bouton) {
   const ancien = bouton.dataset.voix, champ = document.createElement("input");
   champ.className = "saisie-voix"; champ.value = ancien; champ.maxLength = 60; champ.spellcheck = false; champ.autocomplete = "off";
-  champ.setAttribute("aria-label", `Nouveau nom de ${ancien}`);
+  champ.setAttribute("aria-label", T("Nouveau nom de {nom}", { nom: ancien }));
   champ.setAttribute("list", "noms-voix");
   const noms = [...new Set([...etat.detail.participants, ...etat.detail.tours.map(t => t.nom)])].filter(n => n !== ancien);
   bouton.replaceWith(champ);
@@ -527,13 +544,13 @@ async function renommerVoix(ancien, saisi) {
   d.tours.forEach(t => { if (t.nom === ancien) t.nom = nouveau; });
   poser([...new Set(d.tours.map(t => t.nom))].sort((a, b) => a.localeCompare(b)));
   // Un nom générique est aussi remplacé dans le compte rendu, comme le fait l'outil.
-  if (/^(Interlocuteur|Voix) \d+$/.test(ancien) && crAvant)
+  if (/^(Interlocuteur|Voix|Speaker|Voice) \d+$/.test(ancien) && crAvant)
     d.compte_rendu_texte = crAvant.replace(new RegExp("(?<![\\p{L}\\p{N}_])" + ancien + "(?!\\d)", "gu"), () => nouveau);
   redessiner();
   try { const r = await api("/api/voix", { id: d.id, ancien, nouveau }); poser(r.voix); }
   catch (e) {
     d.tours.forEach((t, i) => { t.nom = nomsAvant[i]; }); poser(voixAvant); d.compte_rendu_texte = crAvant;
-    redessiner(); message("Nom non enregistré : " + e.message);
+    redessiner(); message(T("{echec} : {raison}", { echec: T("Nom non enregistré"), raison: e.message }));
   }
 }
 let tourJoue = null;
@@ -577,8 +594,8 @@ async function ouvrirBilan(nom) {
   etat.choix = null; etat.detail = null; etat.page = "bilan"; dessinerListe(); $("#app").classList.add("lecture");
   try {
     const d = await api("/api/bilan?nom=" + encodeURIComponent(nom));
-    $("#vue").innerHTML = `<div class="page"><button class="bouton contour retour" id="retour">${ic("precedent", 16)}Mes visios</button>
-      <div class="surtitre etiquette">${nom.startsWith("Projet") ? "Point sur un projet" : "Bilan du mois"}</div>
+    $("#vue").innerHTML = `<div class="page"><button class="bouton contour retour" id="retour">${ic("precedent", 16)}${T("Mes visios")}</button>
+      <div class="surtitre etiquette">${nom.startsWith("Projet") ? T("Point sur un projet") : T("Bilan du mois")}</div>
       <div class="document">${markdown(d.texte)}</div></div>`;
   } catch (e) { message(e.message); }
 }
@@ -597,41 +614,41 @@ function fermerAnnexe() {
   const id = etat.avantAnnexe; etat.page = null; etat.avantAnnexe = null;
   if (id && etat.visios.some(v => v.id === id)) return ouvrir(id);
   $("#app").classList.remove("lecture"); dessinerListe();
-  accueil(etat.visios.length ? "Choisis une visio à gauche." : "Tes visios apparaîtront ici après ton prochain appel.");
+  accueil(etat.visios.length ? T("Choisis une visio à gauche.") : T("Tes visios apparaîtront ici après ton prochain appel."));
 }
 function dessinerVocabulaire() {
-  const d = etat.vocabulaire, termes = [...d.termes].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
+  const d = etat.vocabulaire, termes = [...d.termes].sort((a, b) => a.localeCompare(b, LANGUE, { sensitivity: "base" }));
   $("#vue").innerHTML = `<div class="page">
-    <button class="bouton contour retour" id="retour">${ic("precedent", 16)}Mes visios</button>
-    <div class="surtitre etiquette">Transcription</div>
-    <h2 class="titre fixe">Vocabulaire</h2>
-    <p class="chapeau">Les noms et les mots que la transcription doit écrire juste : ton nom, ta société, tes produits, tes clients, ton jargon. Ils servent dès la prochaine transcription ; celles qui sont déjà faites ne changent pas.</p>
+    <button class="bouton contour retour" id="retour">${ic("precedent", 16)}${T("Mes visios")}</button>
+    <div class="surtitre etiquette">${T("Transcription")}</div>
+    <h2 class="titre fixe">${T("Vocabulaire")}</h2>
+    <p class="chapeau">${T("Les noms et les mots que la transcription doit écrire juste : ton nom, ta société, tes produits, tes clients, ton jargon. Ils servent dès la prochaine transcription ; celles qui sont déjà faites ne changent pas.")}</p>
     <form class="ajout" id="ajout-terme">
-      <input id="terme" maxlength="${d.limites.longueur}" placeholder="Ajouter un mot ou un nom" autocomplete="off" spellcheck="false" aria-label="Mot ou nom à ajouter">
-      <button class="bouton contour" type="submit">Ajouter</button>
+      <input id="terme" maxlength="${d.limites.longueur}" placeholder="${T("Ajouter un mot ou un nom")}" autocomplete="off" spellcheck="false" aria-label="${T("Mot ou nom à ajouter")}">
+      <button class="bouton contour" type="submit">${T("Ajouter")}</button>
     </form>
-    <div class="rubrique"><span class="etiquette">Tes mots</span><span class="nb mono">${termes.length}</span></div>
-    <div class="termes">${termes.length ? termes.map(x => `<span class="terme">${esc(x)}<button data-retirer="${esc(x)}" title="Retirer" aria-label="Retirer ${esc(x)}">${ic("fermer", 14)}</button></span>`).join("")
-      : `<p class="note">Aucun mot pour l’instant.</p>`}</div>
-    <div class="rubrique"><span class="etiquette">Fournis avec l’outil</span><span class="nb mono">${d.office.length}</span></div>
+    <div class="rubrique"><span class="etiquette">${T("Tes mots")}</span><span class="nb mono">${termes.length}</span></div>
+    <div class="termes">${termes.length ? termes.map(x => `<span class="terme">${esc(x)}<button data-retirer="${esc(x)}" title="${T("Retirer")}" aria-label="${T("Retirer {mot}", { mot: esc(x) })}">${ic("fermer", 14)}</button></span>`).join("")
+      : `<p class="note">${T("Aucun mot pour l’instant.")}</p>`}</div>
+    <div class="rubrique"><span class="etiquette">${T("Fournis avec l’outil")}</span><span class="nb mono">${d.office.length}</span></div>
     <div class="termes">${d.office.map(x => `<span class="terme office">${esc(x)}</span>`).join("")}</div>
-    <p class="note">Les participants de la réunion inscrits à l’agenda s’ajoutent d’eux-mêmes à chaque transcription.</p>
+    <p class="note">${T("Les participants de la réunion inscrits à l’agenda s’ajoutent d’eux-mêmes à chaque transcription.")}</p>
   </div>`;
 }
 async function poserVocabulaire(termes, echec) {
   const d = etat.vocabulaire, avant = d.termes;
   d.termes = termes; dessinerVocabulaire(); $("#terme").focus();
   try { d.termes = (await api("/api/vocabulaire", { termes })).termes; }
-  catch (e) { d.termes = avant; if (etat.page === "vocabulaire") dessinerVocabulaire(); message(echec + " : " + e.message); }
+  catch (e) { d.termes = avant; if (etat.page === "vocabulaire") dessinerVocabulaire(); message(T("{echec} : {raison}", { echec, raison: e.message })); }
 }
 function ajouterTerme() {
   const d = etat.vocabulaire, champ = $("#terme"), terme = champ.value.replace(/\s+/g, " ").trim();
   if (!terme) return;
   const connus = [...d.termes, ...d.office].map(x => x.toLowerCase());
-  if (connus.includes(terme.toLowerCase())) { message(`« ${terme} » est déjà dans la liste.`); champ.select(); return; }
-  if (terme.split(" ").length > d.limites.mots) { message(`${d.limites.mots} mots au plus par terme.`); return; }
-  if (/[<>{}[\]\\]/.test(terme)) { message("Ces signes ne sont pas acceptés : < > { } [ ] \\"); return; }
-  poserVocabulaire([...d.termes, terme], "Mot non enregistré");
+  if (connus.includes(terme.toLowerCase())) { message(T("« {mot} » est déjà dans la liste.", { mot: terme })); champ.select(); return; }
+  if (terme.split(" ").length > d.limites.mots) { message(T("{n} mots au plus par terme.", { n: d.limites.mots })); return; }
+  if (/[<>{}[\]\\]/.test(terme)) { message(T("Ces signes ne sont pas acceptés :") + " < > { } [ ] \\"); return; }
+  poserVocabulaire([...d.termes, terme], T("Mot non enregistré"));
 }
 document.addEventListener("submit", e => { if (e.target.id === "ajout-terme") { e.preventDefault(); ajouterTerme(); } });
 
@@ -657,11 +674,11 @@ const sansAccents = s => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLow
 const enPhrase = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "$1");
 function dessinerSkills() {
   $("#vue").innerHTML = `<div class="page">
-    <button class="bouton contour retour" id="retour">${ic("precedent", 16)}Mes visios</button>
+    <button class="bouton contour retour" id="retour">${ic("precedent", 16)}${T("Mes visios")}</button>
     <div class="surtitre etiquette">Claude Code</div>
     <h2 class="titre fixe">Skills</h2>
-    <p class="chapeau">Ce que tu peux demander à Claude Code sur tes visios. Tape la commande dans Claude Code, ou dis-le avec tes mots : il choisit la bonne skill. Clique sur une carte pour savoir ce qu’elle fait, étape par étape.</p>
-    <input class="chercher-skill" id="chercher-skill" type="search" placeholder="Chercher une skill (compte rendu, projet, partager…)" autocomplete="off" aria-label="Chercher une skill">
+    <p class="chapeau">${T("Ce que tu peux demander à Claude Code sur tes visios. Tape la commande dans Claude Code, ou dis-le avec tes mots : il choisit la bonne skill. Clique sur une carte pour savoir ce qu’elle fait, étape par étape.")}</p>
+    <input class="chercher-skill" id="chercher-skill" type="search" placeholder="${T("Chercher une skill (compte rendu, projet, partager…)")}" autocomplete="off" aria-label="${T("Chercher une skill")}">
     <div id="cartes-skills"></div></div>`;
   dessinerCartes();
 }
@@ -670,19 +687,19 @@ function dessinerCartes() {
   const rubriques = etat.skills.map(r => ({ titre: r.titre, skills: r.skills.filter(s => !q || sansAccents(s.nom + " " + s.corps).includes(q)) })).filter(r => r.skills.length);
   $("#cartes-skills").innerHTML = rubriques.length ? rubriques.map(r => `<h3 class="rubrique-skills">${esc(r.titre)}</h3><div class="cartes">${r.skills.map(s =>
     `<button class="carte" data-fiche="${esc(s.nom)}"><span class="commande">/${esc(s.nom)}</span><span class="phrase">${enPhrase(s.phrase)}</span></button>`).join("")}</div>`).join("")
-    : `<p class="note" style="margin-top:24px">Aucune skill ne correspond à cette recherche.</p>`;
+    : `<p class="note" style="margin-top:24px">${T("Aucune skill ne correspond à cette recherche.")}</p>`;
 }
 document.addEventListener("input", e => { if (e.target.id === "chercher-skill") dessinerCartes(); });
 async function ouvrirFiche(nom) {
   try {
     const s = (await chargerSkills()).flatMap(r => r.skills).find(x => x.nom === nom);
-    if (!s) return message("Fiche introuvable.");
+    if (!s) return message(T("Fiche introuvable."));
     const { voile, fermer } = ouvrirFenetre(`<div class="fenetre fiche" role="dialog" aria-modal="true" aria-labelledby="titre-fiche">
       <div class="fiche-tete"><h2 id="titre-fiche">/${esc(s.nom)}</h2>
-        <button class="bouton nuit" data-copier-commande="/${esc(s.nom)}">${ic("copier", 16)}Copier</button>
-        <button class="bouton nuit" data-fermer aria-label="Fermer">${ic("fermer", 16)}</button></div>
+        <button class="bouton nuit" data-copier-commande="/${esc(s.nom)}">${ic("copier", 16)}${T("Copier")}</button>
+        <button class="bouton nuit" data-fermer aria-label="${T("Fermer")}">${ic("fermer", 16)}</button></div>
       <div class="document">${markdown(s.corps)}</div></div>`);
-    $("[data-copier-commande]", voile).onclick = async () => { await copier("/" + s.nom) ? message("Commande copiée : colle-la dans Claude Code.", "succes") : message("Copie impossible : sélectionne la commande à la main."); };
+    $("[data-copier-commande]", voile).onclick = async () => { await copier("/" + s.nom) ? message(T("Commande copiée : colle-la dans Claude Code."), "succes") : message(T("Copie impossible : sélectionne la commande à la main.")); };
     $("[data-fermer]", voile).focus(); $("[data-fermer]", voile).onclick = fermer;
   } catch (e) { message(e.message); }
 }
@@ -711,16 +728,16 @@ async function copier(texte) {
 // ----- partager une visio : un document ou un texte, que la personne envoie elle-même -----
 function partagerVisio() {
   const d = etat.detail, cr = !!d.compte_rendu_texte, tr = d.tours.length > 0;
-  const { voile, fermer } = ouvrirFenetre(`<div class="fenetre partage" role="dialog" aria-modal="true" aria-labelledby="titre-partage"><h2 id="titre-partage">Partager cette visio</h2>
+  const { voile, fermer } = ouvrirFenetre(`<div class="fenetre partage" role="dialog" aria-modal="true" aria-labelledby="titre-partage"><h2 id="titre-partage">${T("Partager cette visio")}</h2>
     <div class="choix-partage">
-      <label${cr ? "" : ` class="indisponible"`}><input type="checkbox" id="avec-cr" ${cr ? "checked" : "disabled"}>Le compte rendu${cr ? "" : " (pas encore fait)"}</label>
-      <label${tr ? "" : ` class="indisponible"`}><input type="checkbox" id="avec-texte" ${tr ? (cr ? "" : "checked") : "disabled"}>La transcription complète${tr ? "" : " (vide)"}</label>
+      <label${cr ? "" : ` class="indisponible"`}><input type="checkbox" id="avec-cr" ${cr ? "checked" : "disabled"}>${cr ? T("Le compte rendu") : T("Le compte rendu (pas encore fait)")}</label>
+      <label${tr ? "" : ` class="indisponible"`}><input type="checkbox" id="avec-texte" ${tr ? (cr ? "" : "checked") : "disabled"}>${tr ? T("La transcription complète") : T("La transcription complète (vide)")}</label>
     </div>
-    <p class="petit">Relis avant d’envoyer : la transcription contient tout ce qui s’est dit, apartés compris. Le projet et les adresses mail des invités n’y figurent pas.</p>
-    <div class="boutons"><button class="bouton nuit" data-fermer>Fermer</button>
-      <button class="bouton nuit" id="copier-texte">${ic("copier", 16)}Copier</button>
+    <p class="petit">${T("Relis avant d’envoyer : la transcription contient tout ce qui s’est dit, apartés compris. Le projet et les adresses mail des invités n’y figurent pas.")}</p>
+    <div class="boutons"><button class="bouton nuit" data-fermer>${T("Fermer")}</button>
+      <button class="bouton nuit" id="copier-texte">${ic("copier", 16)}${T("Copier")}</button>
       <button class="bouton nuit" id="document-word">${ic("telecharger", 16)}Word</button>
-      <button class="bouton plein" id="par-mail">${ic("mail", 16)}Par mail</button></div></div>`);
+      <button class="bouton plein" id="par-mail">${ic("mail", 16)}${T("Par mail")}</button></div></div>`);
   const actions = ["#document-word", "#copier-texte", "#par-mail"].map(s => $(s, voile));
   const requete = () => `id=${encodeURIComponent(d.id)}&cr=${+$("#avec-cr", voile).checked}&texte=${+$("#avec-texte", voile).checked}`;
   // Le texte est préparé à chaque choix : au clic, la copie se fait sans attendre (le navigateur l'exige).
@@ -735,8 +752,8 @@ function partagerVisio() {
   voile.addEventListener("change", actualiser); actualiser();
   $("[data-fermer]", voile).onclick = fermer; $("[data-fermer]", voile).focus();
   $("#copier-texte", voile).onclick = async () => {
-    if (await copier(pret)) { fermer(); message("Texte copié : colle-le où tu veux.", "succes"); }
-    else message("Copie impossible : prends plutôt le document Word.");
+    if (await copier(pret)) { fermer(); message(T("Texte copié : colle-le où tu veux."), "succes"); }
+    else message(T("Copie impossible : prends plutôt le document Word."));
   };
   $("#par-mail", voile).onclick = () => {
     const envoi = { id: d.id, titre: d.titre, adresses: d.adresses, a: d.adresses.length === 1 ? d.adresses[0].adresse : "", texte: pret, cr: $("#avec-cr", voile).checked, transcription: $("#avec-texte", voile).checked };
@@ -744,7 +761,7 @@ function partagerVisio() {
   };
   $("#document-word", voile).onclick = () => {
     const a = document.createElement("a"); a.href = `/partage.docx?${requete()}&j=${encodeURIComponent(J)}`; a.download = ""; document.body.appendChild(a); a.click(); a.remove();
-    fermer(); message("Document prêt, dans tes téléchargements.", "succes");
+    fermer(); message(T("Document prêt, dans tes téléchargements."), "succes");
   };
 }
 
@@ -752,21 +769,21 @@ function partagerVisio() {
 async function ecrireMail(envoi) {
   let mail;
   try { mail = await api("/api/mail"); } catch (e) { return message(e.message); }
-  const quoi = envoi.cr && envoi.transcription ? "Compte rendu et transcription" : envoi.cr ? "Compte rendu" : "Transcription";
-  const b = { a: "", objet: `${quoi} : ${envoi.titre}`, word: false, ...envoi };  // au retour du réglage, ce qui était déjà écrit
-  const { voile, fermer } = ouvrirFenetre(`<form class="fenetre partage" role="dialog" aria-modal="true" aria-labelledby="titre-mail" novalidate><h2 id="titre-mail">Envoyer par mail</h2>
-    <p class="petit">${mail.regle ? `Le mail part de <strong>${esc(mail.adresse)}</strong>. <button type="button" class="lien" data-regler>Changer</button>`
-      : `Ta messagerie va s’ouvrir avec l’adresse et l’objet, et le texte copié : il te restera à le coller. Pour envoyer d’ici en un clic, <button type="button" class="lien" data-regler>règle l’envoi direct</button>, une seule fois.`}</p>
+  const quoi = envoi.cr && envoi.transcription ? T("Compte rendu et transcription") : envoi.cr ? T("Compte rendu") : T("Transcription");
+  const b = { a: "", objet: T("{quoi} : {titre}", { quoi, titre: envoi.titre }), word: false, ...envoi };  // au retour du réglage, ce qui était déjà écrit
+  const { voile, fermer } = ouvrirFenetre(`<form class="fenetre partage" role="dialog" aria-modal="true" aria-labelledby="titre-mail" novalidate><h2 id="titre-mail">${T("Envoyer par mail")}</h2>
+    <p class="petit">${mail.regle ? `${T("Le mail part de {adresse}.", { adresse: `<strong>${esc(mail.adresse)}</strong>` })} <button type="button" class="lien" data-regler>${T("Changer")}</button>`
+      : T("Ta messagerie va s’ouvrir avec l’adresse et l’objet, et le texte copié : il te restera à le coller. Pour envoyer d’ici en un clic, {lien}, une seule fois.", { lien: `<button type="button" class="lien" data-regler>${T("règle l’envoi direct")}</button>` })}</p>
     <div class="formulaire">
-      <label class="ligne-champ">À<input id="mail-a" type="text" inputmode="email" autocomplete="email" spellcheck="false" placeholder="prenom@exemple.fr (plusieurs adresses : sépare par une virgule)" value="${esc(b.a)}"></label>
-      ${b.adresses.length ? `<div class="invites"><span>${b.adresses.length > 1 ? "Invités" : "Invité"} :</span>${b.adresses.map(x => `<button type="button" data-invite="${esc(x.adresse)}" aria-pressed="false" title="${esc(x.adresse)}">${esc(x.nom || x.adresse)}</button>`).join("")}</div>` : ""}
-      <label class="ligne-champ">Objet<input id="mail-objet" type="text" maxlength="200" value="${esc(b.objet)}"></label>
-      <label class="ligne-champ">Message, que tu peux modifier<textarea id="mail-texte"></textarea></label>
-      ${mail.regle ? `<label class="case"><input type="checkbox" id="mail-word" ${b.word ? "checked" : ""}>Joindre aussi le document Word (sans tes modifications ci-dessus)</label>` : ""}
+      <label class="ligne-champ">${T("À")}<input id="mail-a" type="text" inputmode="email" autocomplete="email" spellcheck="false" placeholder="${T("prenom@exemple.fr (plusieurs adresses : sépare par une virgule)")}" value="${esc(b.a)}"></label>
+      ${b.adresses.length ? `<div class="invites"><span>${b.adresses.length > 1 ? T("Invités :") : T("Invité :")}</span>${b.adresses.map(x => `<button type="button" data-invite="${esc(x.adresse)}" aria-pressed="false" title="${esc(x.adresse)}">${esc(x.nom || x.adresse)}</button>`).join("")}</div>` : ""}
+      <label class="ligne-champ">${T("Objet")}<input id="mail-objet" type="text" maxlength="200" value="${esc(b.objet)}"></label>
+      <label class="ligne-champ">${T("Message, que tu peux modifier")}<textarea id="mail-texte"></textarea></label>
+      ${mail.regle ? `<label class="case"><input type="checkbox" id="mail-word" ${b.word ? "checked" : ""}>${T("Joindre aussi le document Word (sans tes modifications ci-dessus)")}</label>` : ""}
     </div>
     <p class="erreur-champ" id="mail-erreur" role="alert"></p>
-    <div class="boutons"><button type="button" class="bouton nuit" data-fermer>Annuler</button>
-      <button type="submit" class="bouton plein" id="mail-envoyer">${ic(mail.regle ? "envoyer" : "mail", 16)}${mail.regle ? "Envoyer" : "Ouvrir ma messagerie"}</button></div></form>`, { dehors: false });
+    <div class="boutons"><button type="button" class="bouton nuit" data-fermer>${T("Annuler")}</button>
+      <button type="submit" class="bouton plein" id="mail-envoyer">${ic(mail.regle ? "envoyer" : "mail", 16)}${mail.regle ? T("Envoyer") : T("Ouvrir ma messagerie")}</button></div></form>`, { dehors: false });
   const erreur = t => { $("#mail-erreur", voile).textContent = t; };
   const saisi = () => ({ ...b, a: $("#mail-a", voile).value, objet: $("#mail-objet", voile).value, texte: $("#mail-texte", voile).value, word: !!$("#mail-word", voile)?.checked });
   $("#mail-texte", voile).value = b.texte; $("#mail-texte", voile).scrollTop = 0; $("#mail-a", voile).focus();
@@ -786,55 +803,55 @@ async function ecrireMail(envoi) {
     e.preventDefault(); erreur("");
     const s = saisi(), bouton = $("#mail-envoyer", voile);
     if (bouton.disabled) return;
-    if (!s.a.trim()) { erreur("Il manque l’adresse du destinataire."); return $("#mail-a", voile).focus(); }
+    if (!s.a.trim()) { erreur(T("Il manque l’adresse du destinataire.")); return $("#mail-a", voile).focus(); }
     if (!mail.regle) {
       const copie = await copier(s.texte);
       const l = document.createElement("a"); l.href = `mailto:${s.a.split(/[,;\s]+/).filter(Boolean).map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(s.objet)}`;
       l.click();
-      if (!copie) { $("#mail-texte", voile).focus(); $("#mail-texte", voile).select(); return erreur("Le navigateur n’a pas laissé copier le texte : il est sélectionné, copie-le (Ctrl+C, ou Cmd+C sur Mac) puis colle-le dans le mail."); }
-      fermer(); return message("Texte copié : colle-le dans le mail qui vient de s’ouvrir.", "succes");
+      if (!copie) { $("#mail-texte", voile).focus(); $("#mail-texte", voile).select(); return erreur(T("Le navigateur n’a pas laissé copier le texte : il est sélectionné, copie-le (Ctrl+C, ou Cmd+C sur Mac) puis colle-le dans le mail.")); }
+      fermer(); return message(T("Texte copié : colle-le dans le mail qui vient de s’ouvrir."), "succes");
     }
-    bouton.disabled = true; bouton.lastChild.textContent = "Envoi…";
+    bouton.disabled = true; bouton.lastChild.textContent = T("Envoi…");
     try {
       const r = await api("/api/mail/envoyer", { id: s.id, a: s.a, objet: s.objet, texte: s.texte, word: s.word, cr: s.cr, transcription: s.transcription });
       fermer();
-      message("Mail envoyé. Tu en reçois une copie.", "succes"); suivreMail(r.message);
-    } catch (x) { erreur(x.message); bouton.disabled = false; bouton.lastChild.textContent = "Envoyer"; }
+      message(T("Mail envoyé. Tu en reçois une copie."), "succes"); suivreMail(r.message);
+    } catch (x) { erreur(x.message); bouton.disabled = false; bouton.lastChild.textContent = T("Envoyer"); }
   };
 }
 function reglerMail(mail, apres) {
   const lien = (u, texte) => `<a class="lien" href="${u}" target="_blank" rel="noopener noreferrer">${texte}</a>`;
-  const { voile, fermer } = ouvrirFenetre(`<form class="fenetre partage" role="dialog" aria-modal="true" aria-labelledby="titre-reglage" novalidate><h2 id="titre-reglage">Régler l’envoi direct</h2>
-    <p class="petit">Les mails partent par Brevo, un service d’envoi gratuit pour cet usage, à ton nom. Sa clé permet seulement d’envoyer : elle ne donne aucun accès à ta boîte. Cinq minutes, une seule fois.</p>
+  const { voile, fermer } = ouvrirFenetre(`<form class="fenetre partage" role="dialog" aria-modal="true" aria-labelledby="titre-reglage" novalidate><h2 id="titre-reglage">${T("Régler l’envoi direct")}</h2>
+    <p class="petit">${T("Les mails partent par Brevo, un service d’envoi gratuit pour cet usage, à ton nom. Sa clé permet seulement d’envoyer : elle ne donne aucun accès à ta boîte. Cinq minutes, une seule fois.")}</p>
     <ol class="etapes">
-      <li>Crée un compte sur ${lien("https://app.brevo.com/", "Brevo")}, si tu n’en as pas.</li>
-      <li>Ajoute ton adresse dans ${lien("https://app.brevo.com/senders/list", "Expéditeurs")} et valide-la avec le code reçu par mail.</li>
-      <li>Crée une ${lien("https://app.brevo.com/settings/keys/api", "clé API")} nommée HyperMic : accès <strong>Restreint</strong>, « Emails transactionnels » sur <strong>Tous</strong>, tout le reste sur <strong>Aucune</strong>.</li>
+      <li>${T("Crée un compte sur {brevo}, si tu n’en as pas.", { brevo: lien("https://app.brevo.com/", "Brevo") })}</li>
+      <li>${T("Ajoute ton adresse dans {page} et valide-la avec le code reçu par mail.", { page: lien("https://app.brevo.com/senders/list", T("Expéditeurs")) })}</li>
+      <li>${T("Crée une {cle} nommée HyperMic : accès <strong>Restreint</strong>, « Emails transactionnels » sur <strong>Tous</strong>, tout le reste sur <strong>Aucune</strong>.", { cle: lien("https://app.brevo.com/settings/keys/api", T("clé API")) })}</li>
     </ol>
     <div class="formulaire">
-      <label class="ligne-champ">Ton adresse, validée chez Brevo<input id="r-adresse" type="email" autocomplete="email" spellcheck="false" value="${esc(mail.adresse)}"></label>
-      <label class="ligne-champ">Clé API<input id="r-cle" type="password" autocomplete="off" placeholder="xkeysib-…"></label>
+      <label class="ligne-champ">${T("Ton adresse, validée chez Brevo")}<input id="r-adresse" type="email" autocomplete="email" spellcheck="false" value="${esc(mail.adresse)}"></label>
+      <label class="ligne-champ">${T("Clé API")}<input id="r-cle" type="password" autocomplete="off" placeholder="xkeysib-…"></label>
     </div>
-    <p class="petit" id="r-gratuite" hidden>Avec une adresse gratuite comme celle-ci, tes destinataires verront ton nom, mais suivi d’une adresse technique de Brevo. Leurs réponses t’arriveront bien. Une adresse à ton propre domaine, authentifié chez Brevo, évite ça.</p>
-    <p class="petit">La clé reste sur cet ordinateur, dans le coffre du système.</p>
+    <p class="petit" id="r-gratuite" hidden>${T("Avec une adresse gratuite comme celle-ci, tes destinataires verront ton nom, mais suivi d’une adresse technique de Brevo. Leurs réponses t’arriveront bien. Une adresse à ton propre domaine, authentifié chez Brevo, évite ça.")}</p>
+    <p class="petit">${T("La clé reste sur cet ordinateur, dans le coffre du système.")}</p>
     <p class="erreur-champ" id="r-erreur" role="alert"></p>
-    <div class="boutons">${mail.regle ? `<button type="button" class="bouton nuit" id="r-oublier" style="margin-right:auto">Retirer ce réglage</button>` : ""}
-      <button type="button" class="bouton nuit" data-fermer>Retour</button><button type="submit" class="bouton plein" id="r-valider">M’envoyer un mail d’essai</button></div></form>`, { dehors: false });
+    <div class="boutons">${mail.regle ? `<button type="button" class="bouton nuit" id="r-oublier" style="margin-right:auto">${T("Retirer ce réglage")}</button>` : ""}
+      <button type="button" class="bouton nuit" data-fermer>${T("Retour")}</button><button type="submit" class="bouton plein" id="r-valider">${T("M’envoyer un mail d’essai")}</button></div></form>`, { dehors: false });
   const erreur = t => { $("#r-erreur", voile).textContent = t; };
   const GRATUITES = /@(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|gmx|proton|protonmail|orange|wanadoo|free|sfr|neuf|laposte|bbox)\.[a-z.]+$/i;
   const gratuite = () => { $("#r-gratuite", voile).hidden = !GRATUITES.test($("#r-adresse", voile).value.trim()); };
   $("#r-adresse", voile).addEventListener("input", gratuite); gratuite(); $("#r-adresse", voile).focus();
   const retour = () => { fermer(); apres(); };
   $("[data-fermer]", voile).onclick = retour;
-  if ($("#r-oublier", voile)) $("#r-oublier", voile).onclick = async () => { try { await api("/api/mail/reglage", { oublier: true }); retour(); message("Réglage retiré.", "succes"); } catch (x) { erreur(x.message); } };
+  if ($("#r-oublier", voile)) $("#r-oublier", voile).onclick = async () => { try { await api("/api/mail/reglage", { oublier: true }); retour(); message(T("Réglage retiré."), "succes"); } catch (x) { erreur(x.message); } };
   $("form", voile).onsubmit = async e => {
     e.preventDefault(); erreur("");
     const bouton = $("#r-valider", voile); if (bouton.disabled) return;
-    bouton.disabled = true; bouton.textContent = "Envoi…";
+    bouton.disabled = true; bouton.textContent = T("Envoi…");
     try {
       const r = await api("/api/mail/reglage", { adresse: $("#r-adresse", voile).value, cle: $("#r-cle", voile).value });
-      retour(); message(`Mail d’essai envoyé à ${r.adresse}. S’il arrive (regarde aussi les indésirables), tout est prêt.`, "succes"); suivreMail(r.message);
-    } catch (x) { erreur(x.message); bouton.disabled = false; bouton.textContent = "M’envoyer un mail d’essai"; }
+      retour(); message(T("Mail d’essai envoyé à {adresse}. S’il arrive (regarde aussi les indésirables), tout est prêt.", { adresse: r.adresse }), "succes"); suivreMail(r.message);
+    } catch (x) { erreur(x.message); bouton.disabled = false; bouton.textContent = T("M’envoyer un mail d’essai"); }
   };
 }
 // Brevo répond « reçu » avant d'essayer : un échec ne se sait qu'après. On le demande deux fois, puis on le dit.
@@ -845,7 +862,7 @@ function suivreMail(id) {
     if (dit) return;
     try {
       const { echecs } = await api("/api/mail/suivi?message=" + encodeURIComponent(id));
-      if (echecs.length) { dit = true; message(`Mail pas arrivé à ${echecs.map(x => x.adresse).join(", ")}${echecs[0].raison ? ` : ${echecs[0].raison}` : ""}. Vérifie l’adresse, et que la tienne est validée chez Brevo.`); }
+      if (echecs.length) { dit = true; message(T("Mail pas arrivé à {adresses}. Vérifie l’adresse, et que la tienne est validée chez Brevo.", { adresses: echecs.map(x => x.adresse).join(", ") + (echecs[0].raison ? ` (${echecs[0].raison})` : "") })); }
     } catch { /* le suivi est un plus */ }
   }, delai);
 }
@@ -854,15 +871,15 @@ function suivreMail(id) {
 function menuProjet() {
   fermerMenu();
   const d = etat.detail, m = document.createElement("div"); m.className = "menu"; m.id = "menu"; m.setAttribute("role", "menu");
-  m.innerHTML = `<input id="nouveau" placeholder="Chercher ou créer un projet" autocomplete="off" aria-label="Projet"><div id="choix"></div>`;
+  m.innerHTML = `<input id="nouveau" placeholder="${T("Chercher ou créer un projet")}" autocomplete="off" aria-label="${T("Projet")}"><div id="choix"></div>`;
   $(".actions").appendChild(m);
   const dessiner = () => {
     const q = $("#nouveau").value.trim(), ql = q.toLowerCase();
     const p = etat.projets.filter(x => x.toLowerCase().includes(ql));
     $("#choix").innerHTML = p.map(x => `<button role="menuitem" data-projet="${esc(x)}"><span class="point" style="background:${teinte(x).vive}"></span>${esc(x)}${x === d.projet ? `<span style="margin-left:auto">${ic("coche", 16)}</span>` : ""}</button>`).join("")
-      + (q && !etat.projets.some(x => x.toLowerCase() === ql) ? `<button role="menuitem" data-projet="${esc(q)}">${ic("etincelle", 16, "#FFE500")}Créer « ${esc(q)} »</button>` : "")
-      + (!p.length && !q ? `<p class="doux" style="margin:4px 12px 8px;font-size:14px">Aucun projet pour l’instant : tape un nom pour le créer.</p>` : "")
-      + (d.projet ? `<div class="sep"></div><button role="menuitem" class="doux" data-projet="">${ic("fermer", 16)}Retirer du projet</button>` : "");
+      + (q && !etat.projets.some(x => x.toLowerCase() === ql) ? `<button role="menuitem" data-projet="${esc(q)}">${ic("etincelle", 16, "#FFE500")}${T("Créer « {nom} »", { nom: esc(q) })}</button>` : "")
+      + (!p.length && !q ? `<p class="doux" style="margin:4px 12px 8px;font-size:14px">${T("Aucun projet pour l’instant : tape un nom pour le créer.")}</p>` : "")
+      + (d.projet ? `<div class="sep"></div><button role="menuitem" class="doux" data-projet="">${ic("fermer", 16)}${T("Retirer du projet")}</button>` : "");
   };
   dessiner(); $("#nouveau").focus();
   $("#nouveau").addEventListener("input", dessiner);
@@ -884,7 +901,7 @@ async function marquerTraitee(id) {
   const poser = valeur => { v.traitee = valeur; if (d) d.traitee = valeur; if (d && etat.detail === d) dessinerVisio(); dessinerListe(); };
   poser(traitee ? jour : "");
   try { poser((await api("/api/traitee", { id, traitee })).traitee); }
-  catch (e) { poser(avant); message("Non enregistré : " + e.message); }
+  catch (e) { poser(avant); message(T("{echec} : {raison}", { echec: T("Non enregistré"), raison: e.message })); }
 }
 async function poserProjet(projet) {
   fermerMenu();
@@ -894,7 +911,7 @@ async function poserProjet(projet) {
   d.projet = projet; d.projet_auto = false; if (v) { v.projet = projet; v.projet_auto = false; } recalculer();
   dessinerVisio(); dessinerListe();
   try { await api("/api/projet", { id: d.id, projet }); }
-  catch (e) { d.projet = avant; d.projet_auto = avantAuto; if (v) { v.projet = avant; v.projet_auto = avantAuto; } recalculer(); dessinerVisio(); dessinerListe(); message("Projet non enregistré : " + e.message); }
+  catch (e) { d.projet = avant; d.projet_auto = avantAuto; if (v) { v.projet = avant; v.projet_auto = avantAuto; } recalculer(); dessinerVisio(); dessinerListe(); message(T("{echec} : {raison}", { echec: T("Projet non enregistré"), raison: e.message })); }
 }
 async function renommer(el) {
   const d = etat.detail, titre = el.textContent.trim();
@@ -904,13 +921,13 @@ async function renommer(el) {
   try {
     const r = await api("/api/titre", { id: d.id, titre });
     if (v) v.id = r.id; d.id = r.id; etat.choix = r.id; location.hash = encodeURIComponent(r.id); dessinerListe();
-  } catch (e) { d.titre = avant; if (v) v.titre = avant; el.textContent = avant; dessinerListe(); message("Titre non enregistré : " + e.message); }
+  } catch (e) { d.titre = avant; if (v) v.titre = avant; el.textContent = avant; dessinerListe(); message(T("{echec} : {raison}", { echec: T("Titre non enregistré"), raison: e.message })); }
 }
 function confirmerSuppression() {
   const d = etat.detail, voile = document.createElement("div"); voile.className = "voile";
-  voile.innerHTML = `<div class="fenetre" role="dialog" aria-modal="true" aria-labelledby="titre-fenetre"><h2 id="titre-fenetre">Supprimer cette visio ?</h2>
-    <p>« ${esc(d.titre)} » part à la corbeille de l’ordinateur, avec sa transcription, son son et son compte rendu. Tu pourras l’en sortir.</p>
-    <div class="boutons"><button class="bouton nuit" id="annuler">Garder la visio</button><button class="bouton danger" id="confirmer">${ic("supprimer", 16)}Mettre à la corbeille</button></div></div>`;
+  voile.innerHTML = `<div class="fenetre" role="dialog" aria-modal="true" aria-labelledby="titre-fenetre"><h2 id="titre-fenetre">${T("Supprimer cette visio ?")}</h2>
+    <p>${T("« {titre} » part à la corbeille de l’ordinateur, avec sa transcription, son son et son compte rendu. Tu pourras l’en sortir.", { titre: esc(d.titre) })}</p>
+    <div class="boutons"><button class="bouton nuit" id="annuler">${T("Garder la visio")}</button><button class="bouton danger" id="confirmer">${ic("supprimer", 16)}${T("Mettre à la corbeille")}</button></div></div>`;
   document.body.appendChild(voile); $("#annuler").focus();
   const fermer = () => voile.remove();
   $("#annuler").onclick = fermer;
@@ -920,9 +937,9 @@ function confirmerSuppression() {
     fermer();
     const i = etat.visios.findIndex(x => x.id === d.id), retire = etat.visios.splice(i, 1);
     etat.choix = null; etat.detail = null; history.replaceState(null, "", location.pathname + location.search);
-    accueil("Visio mise à la corbeille.", "supprimer"); dessinerListe();
+    accueil(T("Visio mise à la corbeille."), "supprimer"); dessinerListe();
     try { await api("/api/supprimer", { id: d.id }); }
-    catch (e) { etat.visios.splice(i, 0, ...retire); dessinerListe(); message("Suppression impossible : " + e.message); }
+    catch (e) { etat.visios.splice(i, 0, ...retire); dessinerListe(); message(T("{echec} : {raison}", { echec: T("Suppression impossible"), raison: e.message })); }
   };
 }
 
@@ -954,9 +971,10 @@ document.addEventListener("click", e => {
   else if (c("[data-onglet]")) { etat.onglet = c("[data-onglet]").dataset.onglet; dessinerVisio(); }
   else if (c("#vocabulaire")) ouvrirVocabulaire();
   else if (c("#skills")) ouvrirSkills();
+  else if (c("#langue")) api("/api/langue", { langue: LANGUE === "en" ? "fr" : "en" }).then(() => location.reload(), x => message(x.message));
   else if (c("[data-fiche]")) ouvrirFiche(c("[data-fiche]").dataset.fiche);
   else if (c("#partager")) { fermerMenu(); partagerVisio(); }
-  else if (c("[data-retirer]")) poserVocabulaire(etat.vocabulaire.termes.filter(x => x !== c("[data-retirer]").dataset.retirer), "Retrait non enregistré");
+  else if (c("[data-retirer]")) poserVocabulaire(etat.vocabulaire.termes.filter(x => x !== c("[data-retirer]").dataset.retirer), T("Retrait non enregistré"));
   else if (c("[data-voix]")) saisirVoix(c("[data-voix]"));
   else if (c("[data-saut]")) { const a = $("#audio"); if (a) { a.currentTime = +c("[data-saut]").dataset.saut; a.play().catch(() => {}); } }
   else if (c("[data-lien]")) { e.preventDefault(); ouvrir(c("[data-lien]").dataset.lien); }
@@ -977,6 +995,7 @@ document.addEventListener("keydown", e => {
 document.addEventListener("focusout", e => { if (e.target.id === "titre") renommer(e.target); });
 
 // ----- démarrage, et mise à jour quand on revient sur la page -----
+$("#code-langue").textContent = LANGUE === "en" ? "FR" : "EN";
 $("#ic-recherche").innerHTML = ic("rechercher", 16);
 $("#ic-vocabulaire").innerHTML = ic("modifier", 20);
 $("#ic-skills").innerHTML = ic("livre", 20);
@@ -985,9 +1004,9 @@ async function charger() {
   try {
     const d = await api("/api/visios");
     etat.visios = d.visios.sort((a, b) => b.id.localeCompare(a.id)); etat.projets = d.projets; etat.bilans = d.bilans; etat.claude = d.claude;
-    document.title = `Mes visios · ${d.outil}`;
+    document.title = `${T("Mes visios")} · ${d.outil}`;
     dessinerListe();
-    if (!etat.detail && !etat.page) accueil(etat.visios.length ? "Choisis une visio à gauche." : "Tes visios apparaîtront ici après ton prochain appel.");
+    if (!etat.detail && !etat.page) accueil(etat.visios.length ? T("Choisis une visio à gauche.") : T("Tes visios apparaîtront ici après ton prochain appel."));
   } catch (e) { $("#liste").innerHTML = `<div class="vide">${esc(e.message)}</div>`; }
 }
 charger().then(() => { const id = decodeURIComponent(location.hash.slice(1)); if (id && etat.visios.some(v => v.id === id)) ouvrir(id); });

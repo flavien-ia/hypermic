@@ -5,6 +5,8 @@ description: Prépare le partage d'une visio enregistrée par HyperMic : un docu
 
 # Partager une visio
 
+**Langue** : parle à la personne dans la sienne. Ces consignes sont en français ; si elle utilise l'anglais, la page « Mes visios » s'appelle « My calls » chez elle, et ses boutons sont en anglais.
+
 ## 1. Trouver la visio
 
 Lis `~/.hypermic/emplacements.json` (sous Windows : `C:\Users\<nom>\.hypermic\emplacements.json`) : `transcriptions` est le dossier des visios, `sommaire` le fichier `SOMMAIRE.md`, `projet` le dossier de HyperMic et `python` son Python.

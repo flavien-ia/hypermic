@@ -21,6 +21,7 @@ on:
       - "scripts/partager.py"
       - "scripts/traiter.py"
       - "scripts/essai_mail.py"
+      - "scripts/essai_langue.py"
       - ".claude/skills/**"
       - "uv.lock"
       - ".github/workflows/mac.yml"
@@ -83,18 +84,24 @@ jobs:
         run: |
           export HOME="$(mktemp -d)"
           uv run python - <<'EOF'
-          import plistlib, subprocess
+          import plistlib, subprocess, tempfile
           from pathlib import Path
-          from hypermic import systeme
+          from hypermic import config, langue, systeme
+          config.RACINE = Path(tempfile.mkdtemp())  # la langue choisie ici ne doit rien changer ailleurs
           systeme.poser_lanceur()
           app = Path.home() / "Applications" / "HyperMic.app"
           info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
-          assert info["CFBundleName"] == "HyperMic" and info["RVLanceur"] == systeme.VERSION_LANCEUR, info
+          assert info["CFBundleName"] == "HyperMic" and info["RVLanceur"] == f"{systeme.VERSION_LANCEUR}-{langue.courante()}", info
           subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
           avant = (app / "Contents" / "Info.plist").stat().st_mtime_ns
           systeme.poser_lanceur()  # déjà là, à jour : rien n'est refait
           assert (app / "Contents" / "Info.plist").stat().st_mtime_ns == avant
-          print("lanceur posé, signé, pas refait inutilement")
+          langue.poser("fr" if langue.courante() == "en" else "en")
+          systeme.poser_lanceur()  # langue changée : refait dans l'autre langue
+          info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+          assert info["RVLanceur"].endswith(langue.courante()), info
+          subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
+          print("lanceur posé, signé, pas refait inutilement, refait quand la langue change")
           EOF
 
       - name: Mises à jour (installation, échec, paquet piégé)
@@ -111,6 +118,9 @@ jobs:
 
       - name: Envoi par mail (faux Brevo) et Trousseau
         run: uv run python scripts/essai_mail.py
+
+      - name: Interface en français et en anglais
+        run: uv run python scripts/essai_langue.py
 
       - name: Mélange et archivage audio (ffmpeg, sans ElevenLabs)
         run: |
