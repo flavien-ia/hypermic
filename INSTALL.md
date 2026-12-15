@@ -1,6 +1,6 @@
 # Installer HyperMic sur un nouvel ordinateur (Mac ou PC)
 
-Ce fichier est un prompt pour Claude Code. Pour installer l'outil : télécharger depuis la page de la dernière version (https://github.com/flavien-ia/hypermic/releases/latest) ce fichier (`Installer-HyperMic.md`) et le zip du système (`HyperMic-windows.zip` ou `HyperMic-mac.zip`), les glisser dans Claude Code, et envoyer.
+Ce fichier est un prompt pour Claude Code. Pour installer l'outil : télécharger depuis la page de la dernière version (https://github.com/flavien-ia/hypermic/releases/latest) ce fichier (`Installer-HyperMic.md`) et le zip du système (`HyperMic-windows.zip` ou `HyperMic-mac.zip`), les glisser dans Claude Code, et envoyer. Plus simple encore : ne glisser que le zip, qui contient ce fichier sous le nom `INSTALL.md`, et écrire « Installe HyperMic en suivant le fichier INSTALL.md de ce zip » (en anglais : « Install HyperMic by following the INSTALL.md file in this zip »).
 
 ---
 
@@ -45,7 +45,7 @@ echo "$VAULT"
 
 ## Étape 0 : dézipper le projet
 
-Le code est dans le zip glissé avec ce fichier (`HyperMic-windows.zip` ou `HyperMic-mac.zip`). S'il n'y en a pas, télécharge celui du système depuis https://github.com/flavien-ia/hypermic/releases/latest (avec `curl -L`). Son chemin figure dans le message ; sinon, cherche `HyperMic*.zip` dans Téléchargements, sur le Bureau et dans le dossier courant, et demande s'il reste introuvable.
+Le code est dans le zip glissé avec ce fichier (`HyperMic-windows.zip` ou `HyperMic-mac.zip`). Si seul le zip a été glissé et que tu lis ce fichier après l'avoir ouvert ailleurs (un dossier temporaire, par exemple), installe quand même à l'endroit choisi ci-dessous, depuis le zip. S'il n'y en a pas, télécharge celui du système depuis https://github.com/flavien-ia/hypermic/releases/latest (avec `curl -L`). Son chemin figure dans le message ; sinon, cherche `HyperMic*.zip` dans Téléchargements, sur le Bureau et dans le dossier courant, et demande s'il reste introuvable.
 
 1. Choisis où installer :
    - **Mac** : `~/HyperMic`. Pas dans `~/Documents` ni sur le Bureau (souvent synchronisés par iCloud), ni dans Dropbox.
