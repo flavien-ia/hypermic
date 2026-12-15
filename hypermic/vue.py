@@ -7,7 +7,8 @@ Host est vérifié aussi (contre le rebinding DNS).
 
 Ce qu'il sert :
   GET  /                       la page (hypermic/vue/index.html)
-  GET  /api/visios             toutes les visios (en-têtes seulement), les projets, les bilans
+  GET  /api/visios             toutes les visios (en-têtes seulement), les projets, les bilans,
+                               les transcriptions en cours ou en attente
   GET  /api/visio?id=          une visio : en-tête, tours de parole, compte rendu
   GET  /api/recherche?q=       les passages des transcriptions qui contiennent ces mots
   GET  /api/bilan?nom=         un compte rendu de projet ou de mois (dossier « Comptes rendus »)
@@ -433,7 +434,13 @@ class _Requete(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(corps)
             elif url.path == "/api/visios":
-                self._json(liste())
+                d = liste()
+                try:
+                    d["en_cours"] = self.serveur_vue.en_cours()
+                except Exception:
+                    log.exception("Transcriptions en cours illisibles")
+                    d["en_cours"] = []
+                self._json(d)
             elif url.path == "/api/visio":
                 self._json(visio(params.get("id", [""])[0]))
             elif url.path == "/api/recherche":
@@ -557,8 +564,9 @@ class _Requete(BaseHTTPRequestHandler):
 
 
 class Vue:
-    def __init__(self, port=0, jeton=None, au_changement=lambda: None):
+    def __init__(self, port=0, jeton=None, au_changement=lambda: None, en_cours=lambda: []):
         self.au_changement = au_changement  # langue changée depuis la page : le menu de l'icône suit
+        self.en_cours = en_cours            # transcriptions en cours ou en attente, montrées en tête de liste
         self.jeton = jeton or secrets.token_urlsafe(24)
         self.port_demande = port
         self.port = None

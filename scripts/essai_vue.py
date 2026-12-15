@@ -99,12 +99,43 @@ def fabriquer(dossier):
     rangement.refaire_sommaire()
 
 
+def file_de_demonstration(dossier):
+    """Deux enregistrements dans une fausse file : l'un en cours de transcription, l'autre en attente.
+    Ils sortent de la file au bout de 60 s, comme une transcription qui se termine."""
+    import json
+    import shutil
+    from datetime import datetime, timedelta
+    from types import SimpleNamespace
+    from hypermic.app import App
+    config.FILE = dossier.parent / (dossier.name + "-file")
+    shutil.rmtree(config.FILE, ignore_errors=True)
+    maintenant = datetime.now().astimezone()
+    faux = []
+    for i, (titre, il_y_a, duree) in enumerate([("Point avec Camille", 50, 42), ("Zoom", 5, 3)]):
+        d = config.FILE / f"essai-{i}"
+        d.mkdir(parents=True)
+        (d / "meta.json").write_text(json.dumps({
+            "debut": (maintenant - timedelta(minutes=il_y_a)).isoformat(), "duree": duree * 60,
+            "application": "Zoom", "reunion": {"titre": titre} if i == 0 else None}), encoding="utf-8")
+        faux.append(d)
+    app = SimpleNamespace(enr=None, en_traitement={faux[0]})
+    app._en_attente = lambda: App._en_attente(app)
+    fin = time.monotonic() + 60
+
+    def en_cours():
+        if time.monotonic() > fin:
+            shutil.rmtree(config.FILE, ignore_errors=True)
+            config.FILE.mkdir(parents=True, exist_ok=True)
+        return App._en_cours(app)
+    return en_cours
+
+
 if __name__ == "__main__":
     dossier = Path(sys.argv[1]) if len(sys.argv) > 1 else config.DONNEES / "demo-vue"
     fabriquer(dossier)
     from hypermic import vue
     config.RACINE = dossier  # les réglages changés depuis la page (vocabulaire, Claude Code) restent dans la démonstration
-    v =vue.Vue(port=8765, jeton="essai").demarrer()
+    v = vue.Vue(port=8765, jeton="essai", en_cours=file_de_demonstration(dossier)).demarrer()
     print(f"Dossier de démonstration : {dossier}")
     print(f"Page : {v.adresse()}", flush=True)
     while True:

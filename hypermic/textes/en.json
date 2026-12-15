@@ -63,6 +63,8 @@
 "Démarrer l'enregistrement": "Start recording",
 "Désactiver": "Turn off",
 "Elle a commencé à {heure} et je n'enregistre rien. Si tu es en visio sur cet ordinateur, je lance l'enregistrement.": "It started at {heure} and I'm not recording. If you're on a call on this computer, I can start now.",
+"En attente de transcription": "Waiting to be transcribed",
+"En cours": "In progress",
 "En veille": "Standing by",
 "Enregistrement": "Recording",
 "Enregistrement ({source}), {minutes} min": "Recording ({source}), {minutes} min",

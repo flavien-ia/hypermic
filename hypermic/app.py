@@ -59,6 +59,7 @@ class App:
         self.silence_depuis = None
         self.vu_actif = 0
         self.transcriptions = 0     # en cours
+        self.en_traitement = set()  # dossiers de la file et fichiers déposés en cours de transcription
         self.reveil_file = threading.Event()
         # Filet de sécurité (fil « vigie ») : visios ouvertes, réunions de l'agenda,
         # et ce sur quoi une question a déjà été posée (« visio:Google Meet », « agenda:<id> »).
@@ -79,7 +80,7 @@ class App:
         self.maj_prete = None       # version téléchargée, installée dès que l'outil est libre
         self.chercher_maj = threading.Event()
         self.code_sortie = 0        # Mac : CODE_RELANCE pour que le LaunchAgent relance l'outil
-        self.vue = Vue(au_changement=self._rafraichir)
+        self.vue = Vue(au_changement=self._rafraichir, en_cours=self._en_cours)
         systeme.avant_icone()
         self.icone = pystray.Icon(config.IDENT, _images("veille")[0], f"{config.NOM_OUTIL} : {t('En veille').lower()}", self._menu())
 
@@ -531,6 +532,7 @@ class App:
 
     def _transcrire_depot(self, f, echecs):
         self.transcriptions += 1
+        self.en_traitement.add(f)
         self._rafraichir()
         try:
             md = transcription.traiter_fichier(f)
@@ -547,6 +549,7 @@ class App:
             self._notifier(t("Transcription de {fichier} en échec : {raison}", fichier=f.name, raison=str(e)[:100]))
         finally:
             self.transcriptions -= 1
+            self.en_traitement.discard(f)
             self._rafraichir()
 
     # ----- file de transcription -----
@@ -555,10 +558,37 @@ class App:
         en_cours = self.enr.dossier if self.enr else None
         return sorted(d for d in config.FILE.iterdir() if d.is_dir() and d != en_cours and (d / "meta.json").exists())
 
+    def _en_cours(self):
+        """Pour la page Mes visios : les transcriptions en cours, puis celles qui attendent
+        (file, nouvel essai après un échec), avec un titre et une heure."""
+        elements = []
+        for dossier in self._en_attente():
+            try:
+                meta = json.loads((dossier / "meta.json").read_text(encoding="utf-8"))
+                coupe = float(meta.get("debut_utile") or 0)
+                debut = datetime.fromisoformat(meta["debut"]).timestamp() + coupe
+                elements.append({
+                    "cle": dossier.name,
+                    "titre": (meta.get("reunion") or {}).get("titre") or meta.get("application") or t("Visio"),
+                    "debut": debut, "duree": max(0, round((meta.get("duree", 0) - coupe) / 60)),
+                    "etat": "transcription" if dossier in self.en_traitement else "attente"})
+            except Exception:
+                continue
+        for f in list(self.en_traitement):
+            if f.is_file():
+                try:
+                    debut = f.stat().st_mtime
+                except OSError:
+                    continue
+                elements.append({"cle": f.name, "titre": transcription._titre_du_fichier(f) or f.name,
+                                 "debut": debut, "duree": None, "etat": "transcription"})
+        return sorted(elements, key=lambda e: (e["etat"] != "transcription", -e["debut"]))
+
     def _travailler(self):
         while True:
             for dossier in self._en_attente():
                 self.transcriptions += 1
+                self.en_traitement.add(dossier)
                 self._rafraichir()
                 try:
                     md = transcription.traiter(dossier)
@@ -568,6 +598,7 @@ class App:
                     self._notifier(t("Transcription en échec, nouvel essai plus tard : {raison}", raison=str(e)[:120]))
                 finally:
                     self.transcriptions -= 1
+                    self.en_traitement.discard(dossier)
                     self._rafraichir()
             self.reveil_file.wait(timeout=15 * 60)
             self.reveil_file.clear()

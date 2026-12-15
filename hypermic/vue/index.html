@@ -89,6 +89,16 @@
   .element .extrait { margin-top: 4px; font-size: 13px; color: var(--gris); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .pastille { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-family: var(--titre); font-weight: 700; font-size: 12px; letter-spacing: 0.03em; white-space: nowrap; }
   .vide { padding: 32px 16px; color: var(--gris); text-align: center; }
+  /* Une visio pas encore transcrite : le loader reprend la vague orange de l'icône pendant une transcription. */
+  .element.en-cours { cursor: default; }
+  .element.en-cours:hover { background: none; }
+  .element.en-cours .t { color: var(--gris); }
+  .vague { display: inline-flex; align-items: center; gap: 2px; height: 14px; flex: none; }
+  .vague i { width: 3px; height: 4px; border-radius: 2px; background: var(--corail); animation: vague 1.2s ease-in-out infinite; }
+  .vague i:nth-child(2) { animation-delay: 0.12s; } .vague i:nth-child(3) { animation-delay: 0.24s; }
+  .vague i:nth-child(4) { animation-delay: 0.36s; } .vague i:nth-child(5) { animation-delay: 0.48s; }
+  .vague.attente i { animation: none; background: var(--gris-nuit); }
+  @keyframes vague { 0%, 60%, 100% { height: 4px; } 30% { height: 14px; } }
   .neutre { background: var(--creux); color: var(--gris); font-family: var(--sans); font-weight: 500; letter-spacing: 0; }
   .proposition { display: flex; align-items: flex-start; gap: 8px 12px; margin: -16px 0 32px; font-size: 14px; color: var(--gris); }
   .proposition .ic-wrap { flex-shrink: 0; color: var(--texte); line-height: 1.65; }
@@ -250,7 +260,7 @@
     .retour { display: inline-flex; }
     .bascule button, .coche, .element, .tour .h, .tour .n { min-height: 44px; }
   }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .vague i { animation-duration: 3s; } }
 </style>
 </head>
 <body>
@@ -311,7 +321,7 @@ const TEINTES = [
 // Les noms des voix dans une transcription : dix encres bien distinctes, lisibles (contraste 4,5 au moins)
 // sur le fond crème comme sur le fond du passage en cours d'écoute.
 const VOIX = ["#6F35F4", "#007155", "#0B4CFF", "#C70024", "#A84200", "#7A6400", "#006C8F", "#A3159E", "#7A4A2A", "#1A1410"];
-const etat = { visios: [], projets: [], bilans: [], vue: localStorage.getItem("hm-vue") || "mois", aTraiter: localStorage.getItem("hm-a-traiter") === "1", q: "", trouves: null, choix: null, detail: null, onglet: null, page: null, vocabulaire: null, skills: null };
+const etat = { visios: [], enCours: [], projets: [], bilans: [], vue: localStorage.getItem("hm-vue") || "mois", aTraiter: localStorage.getItem("hm-a-traiter") === "1", q: "", trouves: null, choix: null, detail: null, onglet: null, page: null, vocabulaire: null, skills: null };
 
 // ----- outils -----
 const $ = (s, r = document) => r.querySelector(s);
@@ -419,13 +429,14 @@ function dessinerListe() {
   const visios = etat.visios.filter(correspond);
   const reste = etat.visios.filter(v => !v.traitee).length;
   $("#total").textContent = etat.visios.length ? T(etat.visios.length > 1 ? "{n} visios · {reste} à traiter" : "{n} visio · {reste} à traiter", { n: etat.visios.length, reste }) : "";
-  const l = $("#liste");
+  const l = $("#liste"), haut = enCours();
+  if (!etat.visios.length && haut) { l.innerHTML = haut; return; }
   if (!etat.visios.length) { l.innerHTML = `<div class="vide">${T("Aucune visio pour l’instant.<br>Elles arrivent ici dès qu’un appel est transcrit.")}</div>`; return; }
   if (!visios.length) {
-    l.innerHTML = `<div class="vide">${etat.q.trim() ? T(etat.aTraiter ? "Rien ne correspond à « {q} » parmi les visios à traiter." : "Rien ne correspond à « {q} ».", { q: esc(etat.q) }) : T("Tout est traité.")}</div>`;
+    l.innerHTML = haut + `<div class="vide">${etat.q.trim() ? T(etat.aTraiter ? "Rien ne correspond à « {q} » parmi les visios à traiter." : "Rien ne correspond à « {q} ».", { q: esc(etat.q) }) : T("Tout est traité.")}</div>`;
     return;
   }
-  l.innerHTML = groupes(visios).map(g => `
+  l.innerHTML = haut + groupes(visios).map(g => `
     <div class="groupe">${etat.vue === "projet" && g.cle ? `<span class="point" style="background:${teinte(g.cle).vive}"></span>` : ""}<span class="etiquette">${esc(g.nom)}</span><span class="nb mono">${g.vs.length}</span>
       ${g.bilan ? `<button class="bilan icone-cliquable" data-bilan="${esc(g.bilan)}">${ic("carnet", 16)}${T("Bilan")}</button>` : ""}</div>
     ${g.vs.map(v => {
@@ -441,6 +452,21 @@ function dessinerListe() {
           ${v.projet_auto ? `<span class="pastille neutre" title="${esc(v.projet_raison)}">${T("proposé")}</span>` : ""}</div>
         ${passages && passages.length ? `<div class="extrait">${surligne(passages[0].texte)}</div>` : ""}
       </button>`; }).join("")}`).join("");
+}
+
+// Les visios que l'outil transcrit, ou qui attendent de l'être : elles rejoignent la liste une fois prêtes.
+function enCours() {
+  if (!etat.enCours.length) return "";
+  return `<div class="groupe"><span class="etiquette">${T("En cours")}</span><span class="nb mono">${etat.enCours.length}</span></div>
+    ${etat.enCours.map(e => {
+      const d = new Date(e.debut * 1000), hh = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      const transcrit = e.etat === "transcription";
+      return `<div class="element en-cours" role="status">
+        <div class="ligne"><div class="t">${esc(e.titre)}</div>
+          <span class="vague${transcrit ? "" : " attente"}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
+        <div class="m"><span>${d.getDate()} ${MOIS_COURT[d.getMonth()]} · ${heure(hh)}${e.duree ? ` · <span class="mono">${e.duree}</span> min` : ""}</span>
+          <span>${transcrit ? T("Transcription en cours…") : T("En attente de transcription")}</span></div>
+      </div>`; }).join("")}`;
 }
 
 // ----- une visio -----
@@ -1000,17 +1026,30 @@ $("#ic-recherche").innerHTML = ic("rechercher", 16);
 $("#ic-vocabulaire").innerHTML = ic("modifier", 20);
 $("#ic-skills").innerHTML = ic("livre", 20);
 $("#case-a-traiter").innerHTML = ic("coche", 12);
+// La page se relit d'elle-même : toutes les 10 s pendant une transcription, toutes les 30 s sinon,
+// pour voir arriver un enregistrement qui vient de finir. Le serveur est sur l'ordinateur : rien ne part
+// sur le réseau. Onglet caché : rien, la page se relit quand on y revient.
+function planifier(actif) {
+  clearTimeout(etat.suivi);
+  etat.suivi = setTimeout(() => { if (!document.hidden) charger(); else planifier(actif); }, actif ? 10000 : 30000);
+}
 async function charger() {
   try {
     const d = await api("/api/visios");
+    planifier(d.en_cours && d.en_cours.length);
+    const signature = JSON.stringify(d);
+    if (signature === etat.signature) return;  // rien n'a changé : la liste reste telle quelle (survol, défilement)
+    etat.signature = signature;
+    etat.enCours = d.en_cours || [];
     etat.visios = d.visios.sort((a, b) => b.id.localeCompare(a.id)); etat.projets = d.projets; etat.bilans = d.bilans; etat.claude = d.claude;
     document.title = `${T("Mes visios")} · ${d.outil}`;
     dessinerListe();
     if (!etat.detail && !etat.page) accueil(etat.visios.length ? T("Choisis une visio à gauche.") : T("Tes visios apparaîtront ici après ton prochain appel."));
-  } catch (e) { $("#liste").innerHTML = `<div class="vide">${esc(e.message)}</div>`; }
+  } catch (e) { etat.signature = null; planifier(false); $("#liste").innerHTML = `<div class="vide">${esc(e.message)}</div>`; }
 }
 charger().then(() => { const id = decodeURIComponent(location.hash.slice(1)); if (id && etat.visios.some(v => v.id === id)) ouvrir(id); });
 window.addEventListener("focus", charger);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) charger(); });
 </script>
 </body>
 </html>
