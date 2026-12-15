@@ -11,12 +11,14 @@ Tout se passe dans un dossier temporaire : ni les vraies visios ni le vrai confi
 6. un terme hors des limites de l'API est refusé, rien n'est écrit ;
 7. les termes écrits partent bien à la transcription suivante.
 """
+import os
 import json
 import sys
 import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ["HYPERMIC_LANGUE"] = "fr"  # les textes attendus sont en français, quel que soit l'ordinateur
 from hypermic import config, rangement, vue  # noqa: E402
 
 TEXTE = """---

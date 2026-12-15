@@ -7,6 +7,7 @@
    la transcription), le sommaire attend le prochain passage, et aucun .tmp ne traîne.
 Sous Windows seulement : ailleurs, un fichier ouvert se remplace sans difficulté.
 """
+import os
 import sys
 import tempfile
 import threading
@@ -14,6 +15,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ["HYPERMIC_LANGUE"] = "fr"  # les textes attendus sont en français, quel que soit l'ordinateur
 from hypermic import config, rangement, vue  # noqa: E402
 
 if sys.platform != "win32":

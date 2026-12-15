@@ -3,6 +3,7 @@ la sortie audio, puis mesure ce que chaque piste a reçu.
 
     uv run python scripts/essai_capture.py <dossier>
 """
+import os
 import sys
 import threading
 import time
@@ -13,6 +14,7 @@ import numpy as np
 import soundcard as sc
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ["HYPERMIC_LANGUE"] = "fr"  # les textes attendus sont en français, quel que soit l'ordinateur
 from hypermic.enregistreur import Enregistrement  # noqa: E402
 
 dossier = Path(sys.argv[1])

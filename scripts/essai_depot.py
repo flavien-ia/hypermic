@@ -18,6 +18,7 @@ import numpy as np
 import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ["HYPERMIC_LANGUE"] = "fr"  # les textes attendus sont en français, quel que soit l'ordinateur
 from hypermic import config, transcription as t  # noqa: E402
 
 sortie = Path(sys.argv[1])

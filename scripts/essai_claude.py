@@ -9,6 +9,7 @@
 4. une erreur ou un délai dépassé ne casse rien ;
 5. (--vrai) Claude Code range une visio sur Orange parmi trois projets.
 """
+import os
 import json
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ["HYPERMIC_LANGUE"] = "fr"  # les textes attendus sont en français, quel que soit l'ordinateur
 from hypermic import claude_code, config  # noqa: E402
 
 ENTETE = {"reunion": "Point keynote", "application": "Google Meet",

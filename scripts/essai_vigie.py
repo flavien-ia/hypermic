@@ -8,6 +8,7 @@ et pas de seconde question pour la même réunion.
 
     uv run python scripts/essai_vigie.py
 """
+import os
 import shutil
 import sys
 import threading
@@ -16,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ["HYPERMIC_LANGUE"] = "fr"  # les textes attendus sont en français, quel que soit l'ordinateur
 from hypermic import agenda, app, avertissement, config, micro, vigie  # noqa: E402
 
 config.VIGIE = 1

@@ -8,6 +8,7 @@
 
     uv run python scripts/essai_confirmation.py
 """
+import os
 import json
 import shutil
 import sys
@@ -16,6 +17,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ["HYPERMIC_LANGUE"] = "fr"  # les textes attendus sont en français, quel que soit l'ordinateur
 from hypermic import agenda, app, avertissement, config, micro, sessions_audio, vigie  # noqa: E402
 from hypermic.enregistreur import Enregistrement  # noqa: E402
 

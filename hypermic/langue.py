@@ -26,9 +26,11 @@ def _du_systeme():
     """« fr » si le système est en français, sinon « en »."""
     global _systeme
     if _systeme is None:
-        code = ""
+        code = os.environ.get("HYPERMIC_LANGUE", "")  # pour les essais : ne dépend pas de la machine
         try:
-            if sys.platform == "win32":
+            if code:
+                pass
+            elif sys.platform == "win32":
                 import ctypes
                 code = "fr" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x0C else "en"
             elif sys.platform == "darwin":

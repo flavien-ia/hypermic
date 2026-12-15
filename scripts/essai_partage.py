@@ -12,6 +12,7 @@
 8. chaque skill livrée a sa fiche, et la page les range toutes (leur forme : essai_langue.py) ;
 9. la commande de /hypermic-traiter liste, nomme, classe et marque ; une erreur n'écrit rien.
 """
+import os
 import io
 import json
 import re
@@ -26,6 +27,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ["HYPERMIC_LANGUE"] = "fr"  # les textes attendus sont en français, quel que soit l'ordinateur
 from hypermic import config, partage, rangement, vue  # noqa: E402
 
 TEXTE = """---

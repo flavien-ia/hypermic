@@ -6,11 +6,13 @@ tout de suite), un fichier traité disparaît du suivi, et l'abandon après trop
 
     uv run python scripts/essai_depot_surveillance.py <dossier d'essai>
 """
+import os
 import sys
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ["HYPERMIC_LANGUE"] = "fr"  # les textes attendus sont en français, quel que soit l'ordinateur
 from hypermic import app, config, transcription  # noqa: E402
 
 racine = Path(sys.argv[1])

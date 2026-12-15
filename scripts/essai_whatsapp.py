@@ -4,12 +4,14 @@ Simule Chrome qui tient le micro, avec successivement WhatsApp puis Meet au prem
 
     uv run python scripts/essai_whatsapp.py
 """
+import os
 import sys
 import threading
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ["HYPERMIC_LANGUE"] = "fr"  # les textes attendus sont en français, quel que soit l'ordinateur
 from hypermic import app, avertissement, micro, sessions_audio, vigie  # noqa: E402
 
 CHROME = "C:#Program Files#Google#Chrome#Application#chrome.exe"

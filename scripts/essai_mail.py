@@ -11,6 +11,7 @@
 7. changement d'adresse puis réglage retiré : le coffre est vidé ;
 8. le vrai coffre du système garde, rend et oublie un secret d'essai.
 """
+import os
 import base64
 import http.server
 import io
@@ -26,6 +27,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ["HYPERMIC_LANGUE"] = "fr"  # les textes attendus sont en français, quel que soit l'ordinateur
 from hypermic import config, courriel, rangement, systeme, vue  # noqa: E402
 
 BONNE = "xkeysib-cle-dessai"
