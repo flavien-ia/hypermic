@@ -6,6 +6,7 @@ focus (on est souvent en train de parler), et se ferment seules.
 
 - afficher() : début d'un enregistrement, avec la phrase pour prévenir.
 - question() : le filet de sécurité a vu une visio qui ne s'enregistre pas.
+- message() : une information importante (disque plein).
 """
 import gc
 import threading
@@ -116,3 +117,8 @@ def question(titre, message, enregistrer, ignorer, expirer=None):
         120_000,
         expirer or ignorer,
     )
+
+
+def message(titre, texte):
+    """Une information importante (disque plein) : reste jusqu'au clic, 30 min au plus."""
+    _lancer(ROUGE, titre, [(texte, "texte")], [(t("Compris"), BLEU, None)], 1_800_000)

@@ -85,3 +85,30 @@ avertissements.clear()
 Enregistrement.voix = lambda self: (70.0, 5.0)
 appel(CHROME, 12)
 print("4. public muet     | avertissements :", avertissements, "| en file (app, durée, coupé) :", file())
+
+# 5 et 6. Disque plein (simulé : place libre lue par _place_libre). Une fenêtre le dit, toujours.
+messages = []
+avertissement.message = lambda titre, texte: messages.append(titre)
+config.CONTROLE_DISQUE = 1
+place = {"libre": 50 * 10**9}
+a._place_libre = lambda: place["libre"]
+avertissements.clear()
+threading.Timer(12, lambda: place.update(libre=100 * 10**6)).start()  # le disque se remplit après 12 s
+appel(WHATSAPP, 20)
+en_file = file()
+print("5. plein en cours  | fenêtres :", messages, "| en file (app, durée, coupé) :", en_file)
+ok5 = messages == ["Disque plein : enregistrement arrêté"] and len(en_file) == 1 and 10 <= en_file[0][1] <= 15
+messages.clear()
+appel(WHATSAPP, 12)  # disque toujours plein : rien ne démarre, une seule fenêtre pour l'appel
+en_file = file()
+print("6. plein au début  | fenêtres :", messages, "| en file :", en_file)
+ok6 = messages == ["Disque plein : cet appel n'est pas enregistré"] and not en_file
+place["libre"] = int(0.6 * 10**9)
+messages.clear()
+appel(WHATSAPP, 10)
+en_file = file()
+print("7. presque plein   | fenêtres :", messages, "| en file :", len(en_file))
+ok7 = messages == ["Disque presque plein"] and len(en_file) == 1
+if not (ok5 and ok6 and ok7):
+    print("DES ÉCHECS (disque plein)")
+    sys.exit(1)

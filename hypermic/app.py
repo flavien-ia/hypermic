@@ -1,5 +1,7 @@
 """L'application : l'icône près de l'horloge (barre des menus sur Mac), la surveillance du micro, la file de transcription."""
+import errno
 import json
+import shutil
 import logging
 import os
 import sys
@@ -14,6 +16,7 @@ import pystray
 import miseajour
 
 from . import agenda, avertissement, config, dessin, micro, rangement, sessions_audio, systeme, transcription, vigie
+from . import langue
 from .langue import t
 from .vue import Vue
 from .enregistreur import Enregistrement
@@ -26,6 +29,25 @@ MODES = {"auto": "le micro est pris", "manuel": "lancé à la main", "vigie": "a
 def _duree(s):
     s = int(s or 0)
     return f"{s // 60} min {s % 60:02d} s" if s >= 60 else f"{s} s"
+
+
+def _raison_attente(erreur):
+    """Ce qui fait attendre toutes les transcriptions, et que la personne doit régler : « credit »,
+    « cle », « disque » ; None pour un échec propre à un enregistrement (réseau, fichier illisible)."""
+    raison = getattr(erreur, "raison", None)
+    if raison:
+        return raison
+    if isinstance(erreur, OSError) and erreur.errno == errno.ENOSPC:
+        return "disque"
+    return None
+
+
+def _taille(octets):
+    """« 240 Mo », « 1,4 Go » (« 240 MB », « 1.4 GB » en anglais)."""
+    if octets < 1_000_000_000:
+        return t("{n} Mo", n=max(0, round(octets / 1_000_000)))
+    n = f"{octets / 1_000_000_000:.1f}"
+    return t("{n} Go", n=n if langue.courante() == "en" else n.replace(".", ","))
 
 
 # Le rond près de l'horloge : le logo (cinq barres sur un rond nuit, hypermic/dessin.py), gris
@@ -60,6 +82,8 @@ class App:
         self.vu_actif = 0
         self.transcriptions = 0     # en cours
         self.en_traitement = set()  # dossiers de la file et fichiers déposés en cours de transcription
+        self.blocage = None         # « credit » ou « cle » : rien ne peut être transcrit sans une action de la personne
+        self.controle_disque = 0.0  # dernier regard sur la place libre pendant un enregistrement
         self.reveil_file = threading.Event()
         # Filet de sécurité (fil « vigie ») : visios ouvertes, réunions de l'agenda,
         # et ce sur quoi une question a déjà été posée (« visio:Google Meet », « agenda:<id> »).
@@ -120,6 +144,12 @@ class App:
         attente = len(self._en_attente())
         if self.transcriptions:
             return t("Transcription en cours…")
+        if attente and self.blocage == "credit":
+            return t("{n} transcription(s) en attente : plus de crédit ElevenLabs", n=attente)
+        if attente and self.blocage == "disque":
+            return t("{n} transcription(s) en attente : disque plein", n=attente)
+        if attente and self.blocage == "cle":
+            return t("{n} transcription(s) en attente : clé ElevenLabs refusée", n=attente)
         if attente:
             return t("{n} transcription(s) en attente", n=attente)
         return t("En veille") if self.auto else t("Démarrage automatique désactivé")
@@ -170,7 +200,43 @@ class App:
 
     # ----- enregistrement -----
 
+    # ----- place sur le disque -----
+
+    def _place_libre(self):
+        try:
+            config.FILE.mkdir(parents=True, exist_ok=True)
+            return shutil.disk_usage(config.FILE).free
+        except OSError:
+            return None
+
+    def _alerter_disque(self, cas, libre, minutes=0):
+        """Fenêtre (pas une notification, que « Ne pas déranger » masquerait) : la personne doit savoir
+        tout de suite que son appel n'est pas, ou plus, enregistré."""
+        place = _taille(libre)
+        if cas == "avant":
+            titre = t("Disque plein : cet appel n'est pas enregistré")
+            texte = t("Il ne reste que {place} sur le disque, pas assez pour enregistrer. Libère de la place (corbeille, téléchargements, vidéos) : le prochain appel sera enregistré.", place=place)
+        elif cas == "pendant":
+            titre = t("Disque plein : enregistrement arrêté")
+            texte = t("Il ne restait que {place} sur le disque. Les {minutes} min déjà enregistrées sont gardées et seront transcrites ; la suite de l'appel n'est pas enregistrée. Libère de la place pour que le prochain appel le soit.", place=place, minutes=minutes)
+        else:
+            titre = t("Disque presque plein")
+            texte = t("Il reste {place} sur le disque : de quoi enregistrer environ {minutes} min. Au-delà, l'enregistrement s'arrêtera, en gardant ce qui précède.", place=place, minutes=minutes)
+        log.warning("%s. %s", titre, texte)
+        try:
+            avertissement.message(titre, texte)
+        except Exception:
+            log.exception("Fenêtre du disque plein impossible")
+            self._notifier(titre)
+
     def _demarrer(self, mode, apps, noms=None, fin=None):
+        libre = self._place_libre()
+        if libre is not None and libre < config.ESPACE_MIN:
+            # Rien ne s'écrirait : on le dit, une fois par appel (ignorer est levé quand le micro se libère).
+            if not self.ignorer:
+                self.ignorer = True
+                self._alerter_disque("avant", libre)
+            return
         with self.verrou:
             if self.enr:
                 return
@@ -193,6 +259,9 @@ class App:
                  ", gardé seulement si on entre vraiment dans la réunion" if self.a_confirmer else "")
         if not self.a_confirmer:
             self._avertir()
+        if libre is not None and libre < config.ESPACE_ALERTE:
+            self._alerter_disque("presque", libre, int((libre - config.ESPACE_MIN) // config.OCTETS_PAR_MINUTE))
+        self.controle_disque = time.monotonic()
         self._rafraichir()
         threading.Thread(target=self._chercher_agenda, args=(self.enr,), daemon=True).start()
 
@@ -354,6 +423,17 @@ class App:
                         elif time.monotonic() - self.silence_depuis > limite:
                             self._arreter(raison="micro libéré" if self.mode == "auto"
                                           else "visio fermée ou réunion de l'agenda terminée")
+                    # Disque plein en cours d'appel : chaque écriture échouerait, et l'appel serait perdu
+                    # sans rien dire. On s'arrête avant, en gardant ce qui précède, et on le dit.
+                    if self.enr and time.monotonic() - self.controle_disque > config.CONTROLE_DISQUE:
+                        self.controle_disque = time.monotonic()
+                        libre = self._place_libre()
+                        if libre is not None and libre < config.ESPACE_MIN:
+                            garde = not (self.a_confirmer and self.son_distant is None) and self.enr.duree() >= config.DUREE_MIN
+                            minutes = int(self.enr.duree() // 60)
+                            self.ignorer = True
+                            self._arreter(raison="disque plein")
+                            self._alerter_disque("pendant" if garde else "avant", libre, minutes)
                     # Garde-fou : un micro resté « occupé » à tort ne doit pas tourner
                     # indéfiniment. Passé 4 h, on continue tant que quelqu'un parle
                     # (au micro ou dans la visio) ; on s'arrête après 5 min de silence,
@@ -540,8 +620,15 @@ class App:
         self._rafraichir()
         try:
             md = transcription.traiter_fichier(f)
+            self._debloquer()
             self._notifier(t("Transcription prête : {titre}", titre=md.parent.name))
         except Exception as e:
+            if _raison_attente(e):
+                # Plus de crédit, clé refusée ou disque plein : ce n'est pas le fichier, il ne compte pas comme un essai
+                # raté, et il sera repris toutes les 15 min jusqu'à ce que ce soit réglé.
+                echecs[f] = (echecs.get(f, (0, 0))[0], time.monotonic() + 900)
+                self._bloquer(_raison_attente(e), e)
+                return
             n = echecs.get(f, (0, 0))[0] + 1
             echecs[f] = (n, time.monotonic() + 900)
             if n >= config.DEPOT_ESSAIS:
@@ -575,7 +662,8 @@ class App:
                     "cle": dossier.name,
                     "titre": (meta.get("reunion") or {}).get("titre") or meta.get("application") or t("Visio"),
                     "debut": debut, "duree": max(0, round((meta.get("duree", 0) - coupe) / 60)),
-                    "etat": "transcription" if dossier in self.en_traitement else "attente"})
+                    "etat": "transcription" if dossier in self.en_traitement else "attente",
+                    "blocage": self.blocage})
             except Exception:
                 continue
         for f in list(self.en_traitement):
@@ -585,7 +673,7 @@ class App:
                 except OSError:
                     continue
                 elements.append({"cle": f.name, "titre": transcription._titre_du_fichier(f) or f.name,
-                                 "debut": debut, "duree": None, "etat": "transcription"})
+                                 "debut": debut, "duree": None, "etat": "transcription", "blocage": None})
         return sorted(elements, key=lambda e: (e["etat"] != "transcription", -e["debut"]))
 
     def _travailler(self):
@@ -604,14 +692,40 @@ class App:
             self._rafraichir()
             try:
                 md = transcription.traiter(dossier)
+                self._debloquer()
                 self._notifier(t("Transcription prête : {titre}", titre=md.parent.name))
             except Exception as e:
+                raison = _raison_attente(e)
+                if raison:
+                    # Plus de crédit, ou clé refusée : les suivantes échoueraient pareil. Elles attendent
+                    # toutes dans la file, et la personne est prévenue une fois.
+                    self._bloquer(raison, e)
+                    break
                 log.exception("Transcription en échec, nouvel essai dans 15 min : %s", e)
                 self._notifier(t("Transcription en échec, nouvel essai plus tard : {raison}", raison=str(e)[:120]))
             finally:
                 self.transcriptions -= 1
                 self.en_traitement.discard(dossier)
                 self._rafraichir()
+
+    def _bloquer(self, raison, erreur):
+        log.warning("Transcriptions en attente (%s), nouvel essai dans 15 min : %s", raison, erreur)
+        if self.blocage == raison:
+            return  # déjà dit : pas une notification toutes les 15 min
+        self.blocage = raison
+        if raison == "disque":
+            message = t("Disque plein : les transcriptions attendent, rien n'est perdu. Libère de la place sur le disque, elles repartiront toutes seules.")
+        elif raison == "credit":
+            message = t("Plus de crédit ElevenLabs : les transcriptions attendent, rien n'est perdu. Ajoute des crédits sur elevenlabs.io, elles repartiront toutes seules.")
+        else:
+            message = t("Clé ElevenLabs refusée ou absente : les transcriptions attendent, rien n'est perdu. Vérifie la clé, elles repartiront toutes seules.")
+        log.info("%s", message)
+        self._notifier(message)
+
+    def _debloquer(self):
+        if self.blocage:
+            log.info("Transcriptions reparties (%s réglé)", {"credit": "crédit", "cle": "clé"}.get(self.blocage, "disque plein"))
+            self.blocage = None
 
     # ----- mises à jour -----
 
@@ -667,8 +781,39 @@ class App:
             except Exception:
                 log.exception("Préparation au démarrage en échec (%s)", etape.__name__)
 
+    def _recuperer_interrompus(self):
+        """Au démarrage, avant tout enregistrement : un appel interrompu par un arrêt brutal (ordinateur
+        éteint ou planté, outil tué) a ses pistes sur le disque, lisibles (le module wave réécrit
+        l'en-tête à chaque bloc), mais pas de meta.json, écrit seulement à l'arrêt normal. Sans lui,
+        il resterait dans la file sans jamais être transcrit. On le lui écrit : il part en transcription."""
+        import wave
+        for d in sorted(config.FILE.iterdir()) if config.FILE.exists() else []:
+            if not d.is_dir() or (d / "meta.json").exists() or not (d / "micro.wav").exists():
+                continue
+            try:
+                debut = datetime.strptime(d.name[:15], "%Y%m%d-%H%M%S").astimezone()
+                duree = 0.0
+                for piste in ("micro.wav", "systeme.wav"):
+                    if (d / piste).exists():
+                        with wave.open(str(d / piste), "rb") as w:
+                            duree = max(duree, w.getnframes() / w.getframerate())
+            except Exception:
+                log.exception("Enregistrement interrompu illisible, laissé dans la file : %s", d.name)
+                continue
+            if duree < config.DUREE_MIN:
+                continue
+            meta = {"debut": debut.isoformat(), "duree": duree, "application": t("Enregistrement interrompu"),
+                    "reunion": None, "peripheriques": None, "debut_utile": 0.0}
+            (d / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+            log.info("Enregistrement interrompu retrouvé (arrêt brutal pendant l'appel), %s, mis en file pour la transcription",
+                     _duree(duree))
+
     def lancer(self, resultat_maj=None):
         self._preparer_dossier()
+        try:
+            self._recuperer_interrompus()
+        except Exception:
+            log.exception("Recherche des enregistrements interrompus impossible")
         try:
             self.vue.demarrer()
         except Exception:

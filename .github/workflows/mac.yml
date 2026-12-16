@@ -22,6 +22,7 @@ on:
       - "scripts/traiter.py"
       - "scripts/essai_mail.py"
       - "scripts/essai_langue.py"
+      - "scripts/essai_robustesse.py"
       - ".claude/skills/**"
       - "uv.lock"
       - ".github/workflows/mac.yml"
@@ -121,6 +122,9 @@ jobs:
 
       - name: Interface en français et en anglais
         run: uv run python scripts/essai_langue.py
+
+      - name: Une visio ne se perd jamais (plus de crédit, clé refusée, écriture en échec)
+        run: uv run python scripts/essai_robustesse.py
 
       - name: Mélange et archivage audio (ffmpeg, sans ElevenLabs)
         run: |

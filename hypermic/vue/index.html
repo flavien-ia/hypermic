@@ -98,6 +98,8 @@
   .vague i:nth-child(2) { animation-delay: 0.12s; } .vague i:nth-child(3) { animation-delay: 0.24s; }
   .vague i:nth-child(4) { animation-delay: 0.36s; } .vague i:nth-child(5) { animation-delay: 0.48s; }
   .vague.attente i { animation: none; background: var(--gris-nuit); }
+  .element.en-cours .attention { color: var(--corail-encre); }
+  .element.en-cours .attention a { color: inherit; font-weight: 600; }
   @keyframes vague { 0%, 60%, 100% { height: 4px; } 30% { height: 14px; } }
   .neutre { background: var(--creux); color: var(--gris); font-family: var(--sans); font-weight: 500; letter-spacing: 0; }
   .proposition { display: flex; align-items: flex-start; gap: 8px 12px; margin: -16px 0 32px; font-size: 14px; color: var(--gris); }
@@ -466,6 +468,10 @@ function enCours() {
           <span class="vague${transcrit ? "" : " attente"}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
         <div class="m"><span>${d.getDate()} ${MOIS_COURT[d.getMonth()]} · ${heure(hh)}${e.duree ? ` · <span class="mono">${e.duree}</span> min` : ""}</span>
           <span>${transcrit ? T("Transcription en cours…") : T("En attente de transcription")}</span></div>
+        ${!transcrit && e.blocage === "credit" ? `<div class="m attention">${T("Plus de crédit ElevenLabs : rien n’est perdu, la transcription repartira toute seule dès que tu en auras ajouté.")}
+          <a href="https://elevenlabs.io/app/subscription" target="_blank" rel="noopener noreferrer">${T("Ajouter des crédits")}</a></div>` : ""}
+        ${!transcrit && e.blocage === "disque" ? `<div class="m attention">${T("Disque plein : rien n’est perdu, la transcription repartira toute seule dès que tu auras libéré de la place.")}</div>` : ""}
+        ${!transcrit && e.blocage === "cle" ? `<div class="m attention">${T("Clé ElevenLabs refusée ou absente : rien n’est perdu, la transcription repartira toute seule une fois la clé corrigée.")}</div>` : ""}
       </div>`; }).join("")}`;
 }
 

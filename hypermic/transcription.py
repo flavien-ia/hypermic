@@ -48,7 +48,28 @@ GENERIQUE = re.compile(
 
 
 class ErreurTranscription(Exception):
-    pass
+    """Une transcription impossible pour l'instant. L'enregistrement reste dans la file.
+
+    raison : « credit » (plus de crédit ElevenLabs), « cle » (clé absente ou refusée), « disque »
+    (disque plein), ou None
+    (réseau, service indisponible, fichier illisible...). Les deux premières demandent une action
+    de la personne : l'outil le lui dit une fois, sans répéter à chaque nouvel essai.
+    """
+
+    def __init__(self, message, raison=None):
+        super().__init__(message)
+        self.raison = raison
+
+
+def _raison(statut, texte):
+    """Classe un refus d'ElevenLabs (https://elevenlabs.io/docs/eleven-api/resources/errors) :
+    le manque de crédit arrive en 402 (payment_required), ou en 400 ou 401 (quota_exceeded)."""
+    bas = texte.lower()
+    if statut == 402 or any(m in bas for m in ("quota_exceeded", "payment_required", "insufficient", "credits")):
+        return "credit"
+    if statut in (401, 403) or "invalid_api_key" in bas or "authentication_error" in bas:
+        return "cle"
+    return None
 
 
 def _ffmpeg(*args):
@@ -57,19 +78,24 @@ def _ffmpeg(*args):
         capture_output=True, text=True, creationflags=SANS_FENETRE,
     )
     if r.returncode != 0:
-        raise ErreurTranscription(f"ffmpeg : {r.stderr.strip()[:300]}")
+        plein = "no space left" in r.stderr.lower()
+        raise ErreurTranscription(f"ffmpeg : {r.stderr.strip()[:300]}", raison="disque" if plein else None)
 
 
 def _melanger(dossier, debut_utile=0.0):
     """Mélange les deux pistes, en coupant ce qui précède debut_utile (salle d'attente)."""
     mix = dossier / "melange.flac"
     if not mix.exists():
+        # Écrit sous un nom provisoire puis renommé : un outil arrêté en plein mélange ne laisse
+        # jamais un mélange tronqué, qui serait repris tel quel et ferait perdre la fin de l'appel.
+        provisoire = dossier / "melange.partiel.flac"
         coupe = ["-ss", f"{debut_utile:.2f}"] if debut_utile else []
         _ffmpeg(
             *coupe, "-i", str(dossier / "micro.wav"), *coupe, "-i", str(dossier / "systeme.wav"),
             "-filter_complex", "amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95",
-            "-ac", "1", "-ar", str(config.TAUX), str(mix),
+            "-ac", "1", "-ar", str(config.TAUX), "-f", "flac", str(provisoire),
         )
+        provisoire.replace(mix)
     return mix
 
 
@@ -147,7 +173,7 @@ def _motscles(participants):
 def _scribe(mix, motscles):
     cle = os.environ.get("ELEVENLABS_API_KEY")
     if not cle:
-        raise ErreurTranscription("clé ElevenLabs absente du .env (node scripts/secrets.mjs)")
+        raise ErreurTranscription("clé ElevenLabs absente du .env (node scripts/secrets.mjs)", raison="cle")
     donnees = [
         ("model_id", MODELE),
         ("diarize", "true"),
@@ -167,9 +193,9 @@ def _scribe(mix, motscles):
         if r.ok:
             return r.json()
         log.warning("ElevenLabs a refusé (%s) : %s", r.status_code, r.text[:300])
-        if r.status_code not in (400, 422):
+        if r.status_code not in (400, 422) or _raison(r.status_code, r.text):
             break
-    raise ErreurTranscription(f"ElevenLabs {r.status_code} : {r.text[:200]}")
+    raise ErreurTranscription(f"ElevenLabs {r.status_code} : {r.text[:200]}", raison=_raison(r.status_code, r.text))
 
 
 def _nommer_voix(mots, domine, participants, separable=True):
@@ -320,14 +346,28 @@ def traiter(dossier):
     base = _nettoyer(f"{debut:%Y-%m-%d %Hh%M} - {titre}")
 
     mix = _melanger(dossier, coupe)
-    log.info("Transcription envoyée à ElevenLabs : %s", titre)
-    resultat = _scribe(mix, _motscles(participants))
+    # La réponse d'ElevenLabs est gardée dans la file dès qu'elle arrive : si l'écriture échoue
+    # ensuite (dossier injoignable, disque plein, outil arrêté), le nouvel essai la reprend
+    # sans repayer.
+    brut = dossier / "reponse.json"
+    if brut.exists():
+        resultat = json.loads(brut.read_text(encoding="utf-8"))
+        log.info("Transcription reprise sans nouvel envoi (réponse d'ElevenLabs déjà reçue) : %s", titre)
+    else:
+        log.info("Transcription envoyée à ElevenLabs : %s", titre)
+        resultat = _scribe(mix, _motscles(participants))
+        provisoire = dossier / "reponse.partiel.json"
+        provisoire.write_text(json.dumps(resultat, ensure_ascii=False), encoding="utf-8")
+        provisoire.replace(brut)
     domine, separable = _micro_domine(dossier)
     noms = _nommer_voix(resultat.get("words", []), domine[int(coupe / FENETRE):], participants, separable)
     cible, nb = _ecrire(base, titre, debut, meta.get("duree", 0), meta.get("application"),
                         reunion, participants, noms, resultat, mix)
     log.info("Transcription prête : %s (%d tours de parole, voix : %s)", cible.parent.name, nb,
              ", ".join(sorted(set(noms.values()))) or "aucune")
+    # La transcription est écrite : l'enregistrement quitte la file. meta.json d'abord, pour qu'un
+    # effacement incomplet (fichier tenu ouvert) ne fasse jamais transcrire deux fois.
+    (dossier / "meta.json").unlink(missing_ok=True)
     shutil.rmtree(dossier, ignore_errors=True)
     return cible
 

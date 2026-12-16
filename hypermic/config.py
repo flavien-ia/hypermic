@@ -66,6 +66,13 @@ ARRET_VOLONTAIRE = DONNEES / "arret-volontaire"  # posé par « Quitter », lu p
 TAUX = 16000            # Hz, largement suffisant pour la parole
 BLOC = 1600             # 100 ms par lecture
 DUREE_MIN = 8           # s ; en dessous, l'enregistrement est jeté
+# Place libre sur le disque de la file (~/.hypermic). Un appel prend environ 230 Mo de l'heure (deux pistes
+# 16 kHz), et sa transcription un peu plus pendant quelques minutes. Sous ESPACE_MIN, rien ne s'enregistre
+# (ou l'enregistrement s'arrête en gardant ce qui précède) ; sous ESPACE_ALERTE, la personne est prévenue.
+ESPACE_MIN = 300_000_000
+ESPACE_ALERTE = 1_000_000_000
+OCTETS_PAR_MINUTE = 2 * 2 * TAUX * 60
+CONTROLE_DISQUE = 15   # s entre deux regards sur la place libre pendant un enregistrement
 DUREE_MAX = 4 * 3600    # s ; au-delà, arrêt dès que plus personne ne parle (voir CALME_MAX)
 CALME_MAX = 300         # s sans parole entendue (micro ou visio) qui arrêtent un enregistrement de plus de 4 h
 DUREE_PLAFOND = 8 * 3600  # s ; arrêt d'office, même si on parle encore (micro resté pris à tort)

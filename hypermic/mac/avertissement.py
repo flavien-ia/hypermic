@@ -58,3 +58,8 @@ def question(titre, message, enregistrer, ignorer, expirer=None):
         120,
         expirer or ignorer,
     )
+
+
+def message(titre, texte):
+    """Une information importante (disque plein) : reste jusqu'au clic, 30 min au plus."""
+    _lancer("rouge", titre, [(texte, "texte")], [(t("Compris"), None)], 1800)
