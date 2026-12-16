@@ -1,6 +1,7 @@
 """Ce que l'application demande au système, version Windows."""
 import logging
 import os
+import threading
 
 import uiautomation as auto
 import win32api
@@ -78,9 +79,17 @@ def relancer_apres_maj():
     return 0
 
 
+_VERROU_ICONE = threading.RLock()
+
+
 def sur_le_fil_principal(fonction):
-    """pystray sous Windows accepte les mises à jour depuis n'importe quel fil."""
-    fonction()
+    """pystray sous Windows accepte les mises à jour depuis n'importe quel fil, mais pas deux à la fois :
+    deux changements d'icône simultanés perdent des ressources graphiques de Windows (une icône chargée
+    jamais rendue), et, le stock de 10 000 épuisé, tout changement d'icône échoue. Vu après deux jours
+    d'animation, le 16/12/2026 : la transcription s'était arrêtée avec. Les mises à jour passent donc une
+    à une."""
+    with _VERROU_ICONE:
+        fonction()
 
 
 def notifier(icone, texte):

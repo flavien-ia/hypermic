@@ -149,8 +149,12 @@ class App:
                 log.debug("Animation de l'icône impossible", exc_info=True)
 
     def _rafraichir(self):
-        # Sur Mac, l'icône ne se touche que depuis le fil principal.
-        systeme.sur_le_fil_principal(self._rafraichir_icone)
+        # Sur Mac, l'icône ne se touche que depuis le fil principal. Une icône qui ne se met pas à jour ne
+        # doit jamais arrêter le fil qui l'a demandé (enregistrement, transcription).
+        try:
+            systeme.sur_le_fil_principal(self._rafraichir_icone)
+        except Exception:
+            log.exception("Mise à jour de l'icône impossible")
 
     def _rafraichir_icone(self):
         images = _images(self._etat_icone())
@@ -586,22 +590,28 @@ class App:
 
     def _travailler(self):
         while True:
-            for dossier in self._en_attente():
-                self.transcriptions += 1
-                self.en_traitement.add(dossier)
-                self._rafraichir()
-                try:
-                    md = transcription.traiter(dossier)
-                    self._notifier(t("Transcription prête : {titre}", titre=md.parent.name))
-                except Exception as e:
-                    log.exception("Transcription en échec, nouvel essai dans 15 min : %s", e)
-                    self._notifier(t("Transcription en échec, nouvel essai plus tard : {raison}", raison=str(e)[:120]))
-                finally:
-                    self.transcriptions -= 1
-                    self.en_traitement.discard(dossier)
-                    self._rafraichir()
+            try:
+                self._passage_file()
+            except Exception:
+                log.exception("Erreur dans la file de transcription, nouvel essai dans 15 min")
             self.reveil_file.wait(timeout=15 * 60)
             self.reveil_file.clear()
+
+    def _passage_file(self):
+        for dossier in self._en_attente():
+            self.transcriptions += 1
+            self.en_traitement.add(dossier)
+            self._rafraichir()
+            try:
+                md = transcription.traiter(dossier)
+                self._notifier(t("Transcription prête : {titre}", titre=md.parent.name))
+            except Exception as e:
+                log.exception("Transcription en échec, nouvel essai dans 15 min : %s", e)
+                self._notifier(t("Transcription en échec, nouvel essai plus tard : {raison}", raison=str(e)[:120]))
+            finally:
+                self.transcriptions -= 1
+                self.en_traitement.discard(dossier)
+                self._rafraichir()
 
     # ----- mises à jour -----
 
