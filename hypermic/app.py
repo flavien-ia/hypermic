@@ -736,6 +736,8 @@ class App:
         ok, raison = miseajour.actives()
         if not ok:
             log.info("Mises à jour automatiques désactivées : %s", raison)
+            if (miseajour.RACINE / ".git").exists():
+                self._suivre_copie_dev()
             return
         self.chercher_maj.wait(timeout=120)
         while True:
@@ -760,6 +762,31 @@ class App:
                 self.icone.stop()
                 return
             self.chercher_maj.wait(timeout=6 * 3600)
+
+    def _libre(self):
+        """Ni enregistrement, ni transcription, ni question ouverte, pendant 5 s : on peut relancer."""
+        while self.enr or self.transcriptions or self.question_ouverte:
+            time.sleep(30)
+        time.sleep(5)
+        return not (self.enr or self.transcriptions or self.question_ouverte)
+
+    def _suivre_copie_dev(self):
+        """Copie de développement : le code est déjà là (git), mais le programme en marche garde
+        l'ancien. Quand VERSION change (une version vient d'être publiée depuis cette copie, par
+        windows/publier.ps1), l'outil se relance dès qu'il est libre, comme après une mise à jour."""
+        while True:
+            time.sleep(60)
+            nouvelle = miseajour.version_actuelle()
+            if nouvelle == self.version:
+                continue
+            log.info("Version %s publiée depuis cette copie : relance dès qu'aucun enregistrement "
+                     "ni transcription n'est en cours", nouvelle)
+            if not self._libre():
+                continue
+            log.info("%s se relance pour passer de la version %s à la %s", config.NOM_OUTIL, self.version, nouvelle)
+            self.code_sortie = systeme.relancer_apres_maj()
+            self.icone.stop()
+            return
 
     def _annoncer_maj(self, r):
         if r["ok"]:
