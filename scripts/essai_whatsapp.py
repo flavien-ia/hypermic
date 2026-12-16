@@ -12,11 +12,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ["HYPERMIC_LANGUE"] = "fr"  # les textes attendus sont en français, quel que soit l'ordinateur
-from hypermic import app, avertissement, micro, sessions_audio, vigie  # noqa: E402
+from hypermic import app, avertissement, config, micro, sessions_audio, vigie  # noqa: E402
+# Jamais la vraie file d'attente : l'essai vide la file à la fin, et effacerait un vrai enregistrement
+# qui attend sa transcription (arrivé le 16/12/2026).
+import tempfile as _tempfile  # noqa: E402
+config.FILE = Path(_tempfile.mkdtemp(prefix="hypermic-essai-file-"))
 
 CHROME = "C:#Program Files#Google#Chrome#Application#chrome.exe"
 ZOOM = "C:#Users#moi#AppData#Roaming#Zoom#bin#Zoom.exe"
-from hypermic import config  # noqa: E402
 
 config.FIN_APRES = 2
 etat = {"micro": [], "premier_plan": ""}

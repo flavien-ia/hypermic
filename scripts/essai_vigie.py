@@ -19,6 +19,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ["HYPERMIC_LANGUE"] = "fr"  # les textes attendus sont en français, quel que soit l'ordinateur
 from hypermic import agenda, app, avertissement, config, micro, vigie  # noqa: E402
+# Jamais la vraie file d'attente : l'essai vide la file à la fin, et effacerait un vrai enregistrement
+# qui attend sa transcription (arrivé le 16/12/2026).
+import tempfile as _tempfile  # noqa: E402
+config.FILE = Path(_tempfile.mkdtemp(prefix="hypermic-essai-file-"))
 
 config.VIGIE = 1
 config.VIGIE_RAPIDE = 1
