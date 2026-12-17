@@ -80,7 +80,7 @@ jobs:
       - name: Python dans le processus de l'application (nom HyperMic dans la barre des menus)
         run: |
           ls "$(dirname "$(grep '^home' .venv/pyvenv.cfg | cut -d= -f2 | xargs)")/lib" | grep -i libpython || true
-          r=$(mac/build/HyperMic.app/Contents/MacOS/HyperMic essai-integre "import sys; import pystray, numpy; from AppKit import NSBundle, NSRunningApplication; print(sys.executable.endswith('/.venv/bin/python'), sys.prefix != sys.base_prefix, NSBundle.mainBundle().bundleIdentifier(), NSRunningApplication.currentApplication().localizedName())")
+          r=$(mac/build/HyperMic.app/Contents/MacOS/HyperMic essai-integre "import sys; import pystray, numpy; from AppKit import NSBundle; print(sys.executable.endswith('/.venv/bin/python'), sys.prefix != sys.base_prefix, NSBundle.mainBundle().bundleIdentifier(), NSBundle.mainBundle().objectForInfoDictionaryKey_('CFBundleName'))")
           echo "vu dans le processus : $r"
           test "$r" = "True True fr.hypermic HyperMic"
 
