@@ -29,6 +29,8 @@ Ce qu'il sert :
   POST /api/vocabulaire        {termes} : remplace les termes de la machine (config.json)
   POST /api/langue             {langue} : fr ou en, pour toute l'interface
   POST /api/claude             {active} : accepter ou refuser le classement par Claude Code
+  GET  /api/agenda             l'agenda est-il branché, et comment (jamais son adresse)
+  POST /api/agenda             {adresse} : vérifie l'adresse iCal, puis la garde ; {debrancher: true} : retire
 
 Un identifiant de visio est « AAAA-MM/<nom du dossier> », toujours vérifié contre la liste
 réelle des visios : aucun chemin venu de la page n'est suivi tel quel.
@@ -42,7 +44,7 @@ import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import claude_code, config, courriel, langue, partage, rangement
+from . import agenda, claude_code, config, courriel, langue, partage, rangement
 from .langue import t
 
 log = logging.getLogger("hypermic")
@@ -171,6 +173,15 @@ def regler_mail(donnees):
             return courriel.oublier()
         return courriel.regler(donnees.get("adresse"), donnees.get("cle"))
     except courriel.ErreurMail as e:
+        raise ErreurVue(str(e))
+
+
+def regler_agenda(donnees):
+    try:
+        if donnees.get("debrancher") is True:
+            return agenda.debrancher()
+        return agenda.brancher(donnees.get("adresse"))
+    except agenda.ErreurAgenda as e:
         raise ErreurVue(str(e))
 
 
@@ -453,6 +464,8 @@ class _Requete(BaseHTTPRequestHandler):
                 self._json(skills())
             elif url.path == "/api/mail":
                 self._json(courriel.etat())
+            elif url.path == "/api/agenda":
+                self._json(agenda.etat())
             elif url.path == "/api/mail/suivi":
                 self._json(suivre_mail(params.get("message", [""])[0]))
             elif url.path == "/api/partage":
@@ -502,6 +515,8 @@ class _Requete(BaseHTTPRequestHandler):
                 self._json(regler_mail(donnees))
             elif url.path == "/api/mail/envoyer":
                 self._json(envoyer_mail(donnees))
+            elif url.path == "/api/agenda":
+                self._json(regler_agenda(donnees))
             elif url.path == "/api/claude":
                 claude_code.poser_choix(donnees.get("active") is True)
                 self._json({"choix": claude_code.choix()})

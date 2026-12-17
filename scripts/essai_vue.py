@@ -8,6 +8,7 @@ rendu, un bilan de projet et du son, puis sert la page dessus. Par défaut le do
 un port libre et un jeton au hasard.
 """
 import json
+import os
 import subprocess
 import sys
 import time
@@ -134,6 +135,9 @@ if __name__ == "__main__":
     dossier = Path(sys.argv[1]) if len(sys.argv) > 1 else config.DONNEES / "demo-vue"
     fabriquer(dossier)
     from hypermic import vue
+    from hypermic import agenda
+    agenda._jeton = lambda: None  # la démonstration ne lit jamais l'agenda Google de la machine
+    os.environ.pop("GCAL_REFRESH_TOKEN", None)
     config.RACINE = dossier  # les réglages changés depuis la page (vocabulaire, Claude Code) restent dans la démonstration
     v = vue.Vue(port=8765, jeton="essai", en_cours=file_de_demonstration(dossier)).demarrer()
     print(f"Dossier de démonstration : {dossier}")

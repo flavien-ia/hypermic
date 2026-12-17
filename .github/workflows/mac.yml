@@ -23,6 +23,7 @@ on:
       - "scripts/essai_mail.py"
       - "scripts/essai_langue.py"
       - "scripts/essai_robustesse.py"
+      - "scripts/essai_agenda.py"
       - ".claude/skills/**"
       - "uv.lock"
       - ".github/workflows/mac.yml"
@@ -76,6 +77,13 @@ jobs:
           print("tout se charge")
           EOF
 
+      - name: Python dans le processus de l'application (nom HyperMic dans la barre des menus)
+        run: |
+          ls "$(dirname "$(grep '^home' .venv/pyvenv.cfg | cut -d= -f2 | xargs)")/lib" | grep -i libpython || true
+          r=$(mac/build/HyperMic.app/Contents/MacOS/HyperMic essai-integre "import sys; import pystray, numpy; from AppKit import NSBundle, NSRunningApplication; print(sys.executable.endswith('/.venv/bin/python'), sys.prefix != sys.base_prefix, NSBundle.mainBundle().bundleIdentifier(), NSRunningApplication.currentApplication().localizedName())")
+          echo "vu dans le processus : $r"
+          test "$r" = "True True fr.hypermic HyperMic"
+
       - name: Place du rond dans la barre des menus (information seulement)
         continue-on-error: true
         timeout-minutes: 2
@@ -125,6 +133,9 @@ jobs:
 
       - name: Une visio ne se perd jamais (plus de crédit, clé refusée, écriture en échec)
         run: uv run python scripts/essai_robustesse.py
+
+      - name: Agenda branché par son adresse iCal (récurrences, invités, Trousseau)
+        run: uv run python scripts/essai_agenda.py
 
       - name: Mélange et archivage audio (ffmpeg, sans ElevenLabs)
         run: |

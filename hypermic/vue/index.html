@@ -198,6 +198,15 @@
   .termes { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 32px; }
   .terme { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 4px 4px 4px 12px; border-radius: 999px; border: 1px solid var(--bordure-forte); background: var(--surface); font-size: 14px; font-weight: 500; }
   .terme.office { padding: 4px 12px; border-color: transparent; background: var(--creux); color: var(--gris); }
+  /* ── L'agenda ── */
+  .page p.erreur-champ { max-width: 72ch; margin: -16px 0 24px; color: var(--corail-encre); font-weight: 500; }
+  .page p.erreur-champ:empty { display: none; }
+  .branche { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: 72ch; margin: 24px 0; padding: 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--bordure); }
+  .branche .point { width: 10px; height: 10px; border-radius: 50%; background: var(--turquoise); flex: none; }
+  .branche .quoi { flex: 1; min-width: 200px; }
+  .sources { display: grid; gap: 16px; max-width: 72ch; margin: 8px 0 24px; }
+  .sources h3 { margin: 0 0 4px; font: 600 15px/1.4 var(--sans); }
+  .sources p { margin: 0; color: var(--gris); }
   .terme button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; color: var(--gris); transition: background-color 150ms ease; }
   .terme button:hover, .terme button:focus-visible { background: rgba(255, 96, 64, 0.15); color: var(--corail-encre); }
   .note { max-width: 72ch; margin: 0; font-size: 14px; color: var(--gris); }
@@ -279,6 +288,7 @@
           <button id="langue" aria-label="Switch to English"><span id="code-langue"></span><span class="bulle" aria-hidden="true">Switch to English</span></button>
           <button id="skills" aria-pressed="false" aria-label="Skills pour Claude Code"><span id="ic-skills"></span><span class="bulle" aria-hidden="true">Skills pour Claude Code</span></button>
           <button id="vocabulaire" aria-pressed="false" aria-label="Vocabulaire de la transcription"><span id="ic-vocabulaire"></span><span class="bulle" aria-hidden="true">Vocabulaire de la transcription</span></button>
+          <button id="agenda" aria-pressed="false" aria-label="Ton agenda"><span id="ic-agenda"></span><span class="bulle" aria-hidden="true">Ton agenda</span></button>
         </div></div>
       <label class="champ"><span id="ic-recherche"></span>
         <input id="recherche" type="search" placeholder="Titre, personne, mot prononcé…" autocomplete="off" aria-label="Chercher dans les visios"></label>
@@ -427,6 +437,7 @@ function dessinerListe() {
   $("#parProjet").setAttribute("aria-checked", etat.vue === "projet");
   $("#vocabulaire").setAttribute("aria-pressed", etat.page === "vocabulaire");
   $("#skills").setAttribute("aria-pressed", etat.page === "skills");
+  $("#agenda").setAttribute("aria-pressed", etat.page === "agenda");
   $("#aTraiter").setAttribute("aria-checked", etat.aTraiter);
   const visios = etat.visios.filter(correspond);
   const reste = etat.visios.filter(v => !v.traitee).length;
@@ -635,7 +646,7 @@ async function ouvrirBilan(nom) {
 // ----- le vocabulaire de la transcription -----
 async function ouvrirVocabulaire() {
   if (etat.page === "vocabulaire") return fermerAnnexe();
-  if (etat.page !== "skills") etat.avantAnnexe = etat.choix;
+  if (!etat.page) etat.avantAnnexe = etat.choix;
   etat.choix = null; etat.detail = null; etat.page = "vocabulaire";
   history.replaceState(null, "", location.pathname + location.search);
   dessinerListe(); $("#app").classList.add("lecture");
@@ -684,6 +695,64 @@ function ajouterTerme() {
 }
 document.addEventListener("submit", e => { if (e.target.id === "ajout-terme") { e.preventDefault(); ajouterTerme(); } });
 
+// ----- l'agenda : le titre et les participants de chaque visio -----
+async function ouvrirAgenda() {
+  if (etat.page === "agenda") return fermerAnnexe();
+  if (!etat.page) etat.avantAnnexe = etat.choix;
+  etat.choix = null; etat.detail = null; etat.page = "agenda";
+  history.replaceState(null, "", location.pathname + location.search);
+  dessinerListe(); $("#app").classList.add("lecture");
+  try { etat.agenda = await api("/api/agenda"); if (etat.page === "agenda") dessinerAgenda(); }
+  catch (e) { etat.page = null; dessinerListe(); accueil(e.message, "erreur"); }
+}
+function dessinerAgenda() {
+  const d = etat.agenda || {};
+  const formulaire = `<form class="ajout" id="form-agenda" novalidate>
+      <input id="adresse-agenda" type="url" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" autocomplete="off" spellcheck="false" aria-label="${T("Adresse de ton agenda au format iCal")}">
+      <button class="bouton contour" type="submit" id="brancher-agenda">${d.source ? T("Changer") : T("Brancher")}</button>
+    </form>`;
+  $("#vue").innerHTML = `<div class="page">
+    <button class="bouton contour retour" id="retour">${ic("precedent", 16)}${T("Mes visios")}</button>
+    <div class="surtitre etiquette">${T("Réglages")}</div>
+    <h2 class="titre fixe">${T("Agenda")}</h2>
+    <p class="chapeau">${T("Branché, ton agenda donne à chaque visio le titre de la réunion et ses participants, propose leurs adresses quand tu la partages, et te demande si tu veux enregistrer quand une réunion commence sans que rien ne s’enregistre. HyperMic ne fait que le lire.")}</p>
+    ${d.source === "google" ? `<div class="branche"><span class="point"></span><span class="quoi">${T("Ton agenda Google est branché par son accès Google.")}</span></div>`
+    : d.source === "ical" ? `<div class="branche"><span class="point"></span><span class="quoi">${d.nom ? T("Agenda branché : {nom}.", { nom: esc(d.nom) }) : T("Agenda branché.")}</span>
+        <button class="bouton contour" id="debrancher-agenda">${T("Débrancher")}</button></div>
+      <p class="note">${T("Pour changer d’agenda, colle sa nouvelle adresse :")}</p>${formulaire}`
+    : `<p class="note">${T("Colle ici l’adresse de ton agenda au format iCal. Elle se trouve dans les réglages de ton agenda :")}</p>
+      <div class="sources">
+        <div><h3>Google Agenda</h3><p>${T("Sur un ordinateur : roue dentée, puis Paramètres. À gauche, sous « Paramètres de mes agendas », clique sur ton agenda, puis copie l’« Adresse secrète au format iCal », tout en bas.")}</p></div>
+        <div><h3>Outlook</h3><p>${T("Outlook sur le web : Paramètres, Calendrier, Calendriers partagés. Sous « Publier un calendrier », choisis ton calendrier et « Peut afficher tous les détails », clique sur Publier, puis copie le lien ICS.")}</p></div>
+        <div><h3>iCloud</h3><p>${T("Sur iCloud.com, dans Calendrier : clique sur l’icône de partage à côté de ton calendrier, coche « Calendrier public », puis copie le lien.")}</p></div>
+      </div>${formulaire}`}
+    <p class="erreur-champ" id="erreur-agenda" role="alert"></p>
+    ${d.source === "google" ? "" : `<p class="note">${T("Cette adresse permet de lire ton agenda : HyperMic la garde dans le coffre du système de cet ordinateur et ne la montre ni ne l’envoie nulle part. Si tu l’as donnée par erreur, Google permet de la réinitialiser au même endroit.")}</p>`}
+  </div>`;
+}
+async function brancherAgenda() {
+  const champ = $("#adresse-agenda"), bouton = $("#brancher-agenda"), erreur = $("#erreur-agenda");
+  if (!champ || bouton.disabled) return;
+  erreur.textContent = "";
+  if (!champ.value.trim()) { erreur.textContent = T("Colle d’abord l’adresse de ton agenda."); champ.focus(); return; }
+  const libelle = bouton.textContent;
+  bouton.disabled = true; bouton.textContent = T("Vérification…");
+  try {
+    const r = await api("/api/agenda", { adresse: champ.value });
+    etat.agenda = { source: r.source, nom: r.nom };
+    if (etat.page === "agenda") dessinerAgenda();
+    message(T("Agenda branché : {n} événements lus. Il servira dès le prochain appel.", { n: r.evenements.toLocaleString(LANGUE) }), "succes");
+  } catch (x) { erreur.textContent = x.message; bouton.disabled = false; bouton.textContent = libelle; }
+}
+async function debrancherAgenda() {
+  try {
+    etat.agenda = await api("/api/agenda", { debrancher: true });
+    if (etat.page === "agenda") dessinerAgenda();
+    message(T("Agenda débranché : son adresse est retirée de cet ordinateur."), "succes");
+  } catch (x) { message(x.message); }
+}
+document.addEventListener("submit", e => { if (e.target.id === "form-agenda") { e.preventDefault(); brancherAgenda(); } });
+
 // ----- les skills : ce qu'on peut demander à Claude Code -----
 async function chargerSkills() {
   if (!etat.skills) etat.skills = (await api("/api/skills")).rubriques.map(r => ({ titre: r.titre, skills: r.skills.map(s => {
@@ -695,7 +764,7 @@ async function chargerSkills() {
 }
 async function ouvrirSkills() {
   if (etat.page === "skills") return fermerAnnexe();
-  if (etat.page !== "vocabulaire") etat.avantAnnexe = etat.choix;
+  if (!etat.page) etat.avantAnnexe = etat.choix;
   etat.choix = null; etat.detail = null; etat.page = "skills";
   history.replaceState(null, "", location.pathname + location.search);
   dessinerListe(); $("#app").classList.add("lecture");
@@ -1003,6 +1072,8 @@ document.addEventListener("click", e => {
   else if (c("[data-onglet]")) { etat.onglet = c("[data-onglet]").dataset.onglet; dessinerVisio(); }
   else if (c("#vocabulaire")) ouvrirVocabulaire();
   else if (c("#skills")) ouvrirSkills();
+  else if (c("#agenda")) ouvrirAgenda();
+  else if (c("#debrancher-agenda")) debrancherAgenda();
   else if (c("#langue")) api("/api/langue", { langue: LANGUE === "en" ? "fr" : "en" }).then(() => location.reload(), x => message(x.message));
   else if (c("[data-fiche]")) ouvrirFiche(c("[data-fiche]").dataset.fiche);
   else if (c("#partager")) { fermerMenu(); partagerVisio(); }
@@ -1030,6 +1101,7 @@ document.addEventListener("focusout", e => { if (e.target.id === "titre") renomm
 $("#code-langue").textContent = LANGUE === "en" ? "FR" : "EN";
 $("#ic-recherche").innerHTML = ic("rechercher", 16);
 $("#ic-vocabulaire").innerHTML = ic("modifier", 20);
+$("#ic-agenda").innerHTML = ic("calendrier", 20);
 $("#ic-skills").innerHTML = ic("livre", 20);
 $("#case-a-traiter").innerHTML = ic("coche", 12);
 // La page se relit d'elle-même : toutes les 10 s pendant une transcription, toutes les 30 s sinon,
