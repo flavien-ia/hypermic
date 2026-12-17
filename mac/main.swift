@@ -409,6 +409,9 @@ func lancer(essai: Bool = false) -> Never {
             p.standardError = h
         }
     } else {
+        // Python dans ce processus : l'icône de la barre des menus est alors à HyperMic, et non
+        // à « python3.x » (réglages Barre des menus de macOS). Repli sur un processus à part.
+        lancerIntegre(projet: projet)
         p.arguments = [projet + "/hypermic.pyw"] + Array(CommandLine.arguments.dropFirst())
     }
     p.currentDirectoryURL = URL(fileURLWithPath: projet)
@@ -432,6 +435,73 @@ func lancer(essai: Bool = false) -> Never {
     withExtendedLifetime(source) { dispatchMain() }
 }
 
+// MARK: - Python dans ce processus
+
+// La bibliothèque de Python du venv : uv (python-build-standalone) la pose dans <base>/lib,
+// python.org et Homebrew dans un framework. <base> vient de « home » dans .venv/pyvenv.cfg.
+func bibliothequePython(projet: String) -> String? {
+    guard let cfg = try? String(contentsOfFile: projet + "/.venv/pyvenv.cfg", encoding: .utf8) else { return nil }
+    var home = "", version = ""
+    for ligne in cfg.split(separator: "\n") {
+        let morceaux = ligne.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard morceaux.count == 2 else { continue }
+        if morceaux[0] == "home" { home = morceaux[1] }
+        if morceaux[0] == "version_info" || (morceaux[0] == "version" && version.isEmpty) { version = morceaux[1] }
+    }
+    let mm = version.split(separator: ".").prefix(2).joined(separator: ".")
+    guard !home.isEmpty, !mm.isEmpty else { return nil }
+    let base = (home as NSString).deletingLastPathComponent
+    let candidats = [
+        base + "/lib/libpython\(mm).dylib",
+        base + "/Python",
+        base + "/Frameworks/Python.framework/Versions/\(mm)/Python",
+    ]
+    return candidats.first { FileManager.default.fileExists(atPath: $0) }
+}
+
+// Lance hypermic.pyw dans ce processus et ne revient pas. Revient (pour le repli) si la
+// bibliothèque est introuvable ou ne se charge pas. Le venv est trouvé par PYTHONEXECUTABLE
+// et argv[0] (sys.executable reste .venv/bin/python, ce que le reste du programme attend).
+// HYPERMIC_INTEGRE=0 force l'ancien lancement.
+func lancerIntegre(projet: String) {
+    if ProcessInfo.processInfo.environment["HYPERMIC_INTEGRE"] == "0" { return }
+    guard let biblio = bibliothequePython(projet: projet) else {
+        journal("Bibliothèque de Python introuvable : Python tourne à part")
+        return
+    }
+    guard let h = dlopen(biblio, RTLD_NOW | RTLD_GLOBAL), let f = dlsym(h, "Py_BytesMain") else {
+        journal("Bibliothèque de Python illisible (\(biblio)) : Python tourne à part")
+        return
+    }
+    typealias PyBytesMain = @convention(c) (Int32, UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32
+    let principal = unsafeBitCast(f, to: PyBytesMain.self)
+    let python = projet + "/.venv/bin/python"
+    setenv("PYTHONEXECUTABLE", python, 1)
+    setenv("HYPERMIC_HELPER", Bundle.main.executablePath ?? "", 1)
+    setenv("HYPERMIC_INTEGRE", "1", 1)
+    FileManager.default.changeCurrentDirectoryPath(projet)
+    let arguments = [python, projet + "/hypermic.pyw"] + Array(CommandLine.arguments.dropFirst())
+    var argv: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) } + [nil]
+    exit(principal(Int32(arguments.count), &argv))
+}
+
+// Essai du lancement intégré : un petit programme Python, dans ce processus, écrit ce qu'il voit.
+func essaiIntegre(_ code: String) -> Never {
+    guard let projet = Bundle.main.object(forInfoDictionaryKey: "RVProjet") as? String,
+          let biblio = bibliothequePython(projet: projet),
+          let h = dlopen(biblio, RTLD_NOW | RTLD_GLOBAL), let f = dlsym(h, "Py_BytesMain") else {
+        print("bibliothèque de Python introuvable ou illisible")
+        exit(1)
+    }
+    typealias PyBytesMain = @convention(c) (Int32, UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32
+    let python = projet + "/.venv/bin/python"
+    setenv("PYTHONEXECUTABLE", python, 1)
+    FileManager.default.changeCurrentDirectoryPath(projet)
+    let arguments = [python, "-c", code]
+    var argv: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) } + [nil]
+    exit(unsafeBitCast(f, to: PyBytesMain.self)(Int32(arguments.count), &argv))
+}
+
 // MARK: - aiguillage
 
 let args = CommandLine.arguments
@@ -440,6 +510,7 @@ case "processus": listerProcessus()
 case "capture": capturer()
 case "alerte": alerter(args.count > 2 ? args[2] : "{}")
 case "essai": lancer(essai: true)
+case "essai-integre": essaiIntegre(args.count > 2 ? args[2] : "print('ok')")
 case "": lancer()
 default:
     if args[1].hasPrefix("-") { lancer() }  // options passées au programme Python (--veille)
