@@ -272,6 +272,20 @@ def poser_projet(id_, projet):
     return {"id": id_, "projet": projet}
 
 
+def _malgre_verrou(action, essais=10, pause=0.3):
+    """Renommer ou déplacer un dossier de visio. Sous Windows, c'est refusé tant qu'un de ses fichiers
+    est ouvert ailleurs : Dropbox qui le synchronise, un antivirus, un lecteur (WinError 32 ou 5).
+    On réessaie quelques secondes, puis on le dit clairement."""
+    import time
+    for n in range(essais):
+        try:
+            return action()
+        except PermissionError:
+            if n == essais - 1:
+                raise ErreurVue(t("un fichier de cette visio est utilisé par un autre programme (Dropbox qui synchronise, ou un lecteur) : réessaie dans quelques secondes"))
+            time.sleep(pause)
+
+
 def renommer(id_, titre):
     v = _dossier(id_)
     from .transcription import _nettoyer
@@ -284,11 +298,11 @@ def renommer(id_, titre):
         return {"id": id_}
     if nouveau.exists():
         raise ErreurVue(t("une visio porte déjà ce titre à la même heure"))
-    f = v / rangement.TRANSCRIPTION
+    _malgre_verrou(lambda: v.rename(nouveau))
+    f = nouveau / rangement.TRANSCRIPTION
     texte = f.read_text(encoding="utf-8")
     texte = re.sub(r"^# .*$", lambda _m: f"# {titre}", texte, count=1, flags=re.M)
     f.write_text(texte, encoding="utf-8")
-    v.rename(nouveau)
     _sommaire()
     log.info("Visio renommée : « %s » devient « %s » (page Mes visios)", v.name, nouveau.name)
     return {"id": f"{v.parent.name}/{nouveau.name}"}
@@ -316,7 +330,7 @@ def marquer_traitee(id_, traitee):
 def supprimer(id_):
     v = _dossier(id_)
     from . import systeme
-    systeme.corbeille(v)
+    _malgre_verrou(lambda: systeme.corbeille(v))
     _sommaire()
     log.info("Visio mise à la corbeille : %s (page Mes visios)", v.name)
     return {"ok": True}
@@ -567,15 +581,16 @@ class _Requete(BaseHTTPRequestHandler):
         if partiel:
             self.send_header("Content-Range", f"bytes {debut}-{fin}/{taille}")
         self.end_headers()
-        with open(f, "rb") as fh:
-            fh.seek(debut)
-            reste = fin - debut + 1
-            while reste > 0:
+        position, reste = debut, fin - debut + 1
+        while reste > 0:
+            with open(f, "rb") as fh:
+                fh.seek(position)
                 bloc = fh.read(min(1 << 16, reste))
-                if not bloc:
-                    break
-                self.wfile.write(bloc)
-                reste -= len(bloc)
+            if not bloc:
+                break
+            self.wfile.write(bloc)
+            position += len(bloc)
+            reste -= len(bloc)
 
 
 class Vue:

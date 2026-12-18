@@ -285,6 +285,7 @@
 "règle l’envoi direct": "set up direct sending",
 "titre vide": "empty title",
 "trop de termes : {n} au plus": "too many words: {n} at most",
+"un fichier de cette visio est utilisé par un autre programme (Dropbox qui synchronise, ou un lecteur) : réessaie dans quelques secondes": "a file of this call is being used by another program (Dropbox syncing, or a player): try again in a few seconds",
 "une visio porte déjà ce titre à la même heure": "another call already has this title at the same time",
 "visio introuvable (supprimée ou renommée entre-temps ?)": "call not found (deleted or renamed in the meantime?)",
 "voix introuvable dans cette transcription": "voice not found in this transcript",

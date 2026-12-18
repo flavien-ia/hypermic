@@ -1019,10 +1019,27 @@ async function renommer(el) {
   if (!titre || titre === d.titre) { el.textContent = d.titre; return; }
   const v = etat.visios.find(x => x.id === d.id), avant = d.titre;
   d.titre = titre; if (v) v.titre = titre; dessinerListe();
+  const reprise = lacherSon();
   try {
     const r = await api("/api/titre", { id: d.id, titre });
     if (v) v.id = r.id; d.id = r.id; etat.choix = r.id; location.hash = encodeURIComponent(r.id); dessinerListe();
-  } catch (e) { d.titre = avant; if (v) v.titre = avant; el.textContent = avant; dessinerListe(); message(T("{echec} : {raison}", { echec: T("Titre non enregistré"), raison: e.message })); }
+    reprendreSon(r.id, reprise);
+  } catch (e) { d.titre = avant; if (v) v.titre = avant; el.textContent = avant; dessinerListe(); reprendreSon(d.id, reprise); message(T("{echec} : {raison}", { echec: T("Titre non enregistré"), raison: e.message })); }
+}
+// Le lecteur garde le son ouvert tant qu'il n'a pas tout lu : Windows refuse alors de renommer
+// ou de supprimer le dossier de la visio. On le lâche avant, et on le reprend où il en était.
+function lacherSon() {
+  const a = $("#audio");
+  if (!a) return null;
+  const reprise = { temps: a.currentTime, joue: !a.paused };
+  a.pause(); a.removeAttribute("src"); a.load();
+  return reprise;
+}
+function reprendreSon(id, reprise) {
+  const a = $("#audio");
+  if (!a || !reprise) return;
+  a.src = `/audio?id=${encodeURIComponent(id)}&j=${encodeURIComponent(J)}`;
+  a.addEventListener("loadedmetadata", () => { a.currentTime = reprise.temps; if (reprise.joue) a.play().catch(() => {}); }, { once: true });
 }
 function confirmerSuppression() {
   const d = etat.detail, voile = document.createElement("div"); voile.className = "voile";
@@ -1039,6 +1056,7 @@ function confirmerSuppression() {
     const i = etat.visios.findIndex(x => x.id === d.id), retire = etat.visios.splice(i, 1);
     etat.choix = null; etat.detail = null; history.replaceState(null, "", location.pathname + location.search);
     accueil(T("Visio mise à la corbeille."), "supprimer"); dessinerListe();
+    lacherSon();
     try { await api("/api/supprimer", { id: d.id }); }
     catch (e) { etat.visios.splice(i, 0, ...retire); dessinerListe(); message(T("{echec} : {raison}", { echec: T("Suppression impossible"), raison: e.message })); }
   };
